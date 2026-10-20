@@ -9,7 +9,6 @@ package sqlite // import "modernc.org/sqlite"
 import (
 	"database/sql"
 	"database/sql/driver"
-	"io"
 
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -17,30 +16,6 @@ import (
 // Since Go 1.27 database/sql calls NextRow and ScanColumn instead of Next, so
 // numeric columns can be stored without boxing them into a driver.Value.
 var _ driver.RowsColumnScanner = (*rows)(nil)
-
-// NextRow advances to the next row without converting its columns.
-func (r *rows) NextRow() (err error) {
-	if r.empty {
-		return io.EOF
-	}
-
-	rc := sqlite3.SQLITE_ROW
-	if r.doStep {
-		if rc, err = r.c.step(r.pstmt); err != nil {
-			return err
-		}
-	}
-
-	r.doStep = true
-	switch rc {
-	case sqlite3.SQLITE_ROW:
-		return nil
-	case sqlite3.SQLITE_DONE:
-		return io.EOF
-	default:
-		return r.c.errstr(int32(rc))
-	}
-}
 
 // ScanColumn stores INTEGER and FLOAT columns into *int64, *float64 and
 // **float64 directly. Everything else is converted by value and

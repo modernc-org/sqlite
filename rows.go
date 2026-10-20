@@ -109,6 +109,25 @@ func (r *rows) Columns() (c []string) {
 //
 // Next should return io.EOF when there are no more rows.
 func (r *rows) Next(dest []driver.Value) (err error) {
+	if err = r.NextRow(); err != nil {
+		return err
+	}
+
+	if g, e := len(dest), len(r.columns); g != e {
+		return fmt.Errorf("sqlite: Next: have %v destination values, expected %v", g, e)
+	}
+
+	for i := range dest {
+		if dest[i], err = r.value(i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// NextRow advances to the next row without converting its columns. It
+// implements driver.RowsColumnScanner on Go 1.27 together with ScanColumn.
+func (r *rows) NextRow() (err error) {
 	if r.empty {
 		return io.EOF
 	}
@@ -123,17 +142,6 @@ func (r *rows) Next(dest []driver.Value) (err error) {
 	r.doStep = true
 	switch rc {
 	case sqlite3.SQLITE_ROW:
-		if g, e := len(dest), len(r.columns); g != e {
-			return fmt.Errorf("sqlite: Next: have %v destination values, expected %v", g, e)
-		}
-
-		for i := range dest {
-			v, err := r.value(i)
-			if err != nil {
-				return err
-			}
-			dest[i] = v
-		}
 		return nil
 	case sqlite3.SQLITE_DONE:
 		return io.EOF
