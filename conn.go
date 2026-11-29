@@ -558,7 +558,10 @@ type cBinding struct {
 	idx int32
 }
 
-func (c *conn) bind(pstmt uintptr, n int, args []driver.NamedValue) (allocs []cBinding, err error) {
+// bind binds args to the n parameters of pstmt and returns the C buffers it
+// allocated, appended to buf[:0]. On error it frees them and returns nil.
+func (c *conn) bind(pstmt uintptr, n int, args []driver.NamedValue, buf []cBinding) (allocs []cBinding, err error) {
+	allocs = buf[:0]
 	defer func() {
 		if err == nil {
 			return
