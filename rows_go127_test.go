@@ -7,7 +7,11 @@
 package sqlite // import "modernc.org/sqlite"
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -72,6 +76,95 @@ func TestScanColumn(t *testing.T) {
 	var i int64
 	if err := db.QueryRow("SELECT 'x'").Scan(&i); err == nil {
 		t.Error("scanning text into int64 succeeded")
+	}
+}
+
+// TestScanColumnNilDest checks that a typed nil destination fails as with
+// Next. The fast paths used to dereference it, and the panic left Rows.Close
+// waiting for good, because Go 1.27 Rows.Scan holds a read lock it releases
+// only when it returns.
+func TestScanColumnNilDest(t *testing.T) {
+	db, err := sql.Open(driverName, "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	for _, tc := range []struct {
+		query string
+		dest  any
+	}{
+		{"SELECT 42", (*int64)(nil)},
+		{"SELECT 42", (*float64)(nil)},
+		{"SELECT 1.5", (*float64)(nil)},
+		{"SELECT 1.5", (**float64)(nil)},
+		{"SELECT NULL", (**float64)(nil)},
+	} {
+		if err := scanOnce(db, tc.query, tc.dest); err == nil || !strings.Contains(err.Error(), "destination pointer is nil") {
+			t.Errorf("%s into %T: %v", tc.query, tc.dest, err)
+		}
+	}
+}
+
+// scanOnce scans the first row of query into dest and closes the rows,
+// turning a panic of Scan into an error without closing them.
+func scanOnce(db *sql.DB, query string, dest any) (err error) {
+	rows, err := db.Query(query)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		if e := recover(); e != nil {
+			err = fmt.Errorf("panic: %v", e)
+		}
+	}()
+
+	if !rows.Next() {
+		rows.Close()
+		return fmt.Errorf("no row: %v", rows.Err())
+	}
+
+	err = rows.Scan(dest)
+	rows.Close()
+	return err
+}
+
+// TestScanColumnClosedConn checks that ScanColumn after Close of the
+// connection returns driver.ErrBadConn, as NextRow does.
+func TestScanColumnClosedConn(t *testing.T) {
+	cn, err := NewConnector("file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := cn.Connect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := c.(driver.QueryerContext).QueryContext(context.Background(), "SELECT 42", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rs := r.(driver.RowsColumnScanner)
+	if err := rs.NextRow(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var ctx driver.ScanContext
+	var v int64
+	if err := rs.ScanColumn(ctx, 0, &v); err != driver.ErrBadConn {
+		t.Fatalf("ScanColumn after Close: %v, want driver.ErrBadConn", err)
+	}
+
+	if err := rs.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

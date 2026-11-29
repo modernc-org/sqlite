@@ -312,7 +312,7 @@ func (c *conn) reset(pstmt uintptr) error {
 	return nil
 }
 
-// value converts column i of the current row
+// value converts column i of the current row to the driver.Value Next delivers.
 func (r *rows) value(i int) (driver.Value, error) {
 	ct, err := r.c.columnType(r.pstmt, i)
 	if err != nil {
@@ -328,40 +328,40 @@ func (r *rows) value(i int) (driver.Value, error) {
 
 		if !r.c.intToTime {
 			return v, nil
-		} else {
-			// Inspired by mattn/go-sqlite3:
-			// https://github.com/mattn/go-sqlite3/blob/f76bae4b0044cbba8fb2c72b8e4559e8fbcffd86/sqlite3.go#L2254-L2262
-			// but we put make this compatibility optional behind a DSN
-			// query parameter, because this changes API behavior, so an
-			// opt-in is needed.
+		}
 
-			switch r.ColumnTypeDatabaseTypeName(i) {
-			case "DATE", "DATETIME", "TIMESTAMP":
-				// Check for explicit opt-in first.  This fixes the bug for micro/nano users
-				// without breaking the legacy heuristic for existing users.
-				switch r.c.integerTimeFormat {
-				case "unix_micro":
-					return r.c.applyTimezone(time.UnixMicro(v).UTC()), nil
-				case "unix_nano":
-					return r.c.applyTimezone(time.Unix(0, v).UTC()), nil
-				}
+		// Inspired by mattn/go-sqlite3:
+		// https://github.com/mattn/go-sqlite3/blob/f76bae4b0044cbba8fb2c72b8e4559e8fbcffd86/sqlite3.go#L2254-L2262
+		// but we put make this compatibility optional behind a DSN
+		// query parameter, because this changes API behavior, so an
+		// opt-in is needed.
 
-				// Legacy Heuristic (mattn/go-sqlite3 compatibility).  NOTE: This heuristic
-				// fails for Millisecond timestamps representing dates before Sept 9, 2001
-				// (value < 1e12).
-
-				// Is it a seconds timestamp or a milliseconds
-				// timestamp?
-				if v > 1e12 || v < -1e12 {
-					// Milliseconds
-					return r.c.applyTimezone(time.UnixMilli(v).UTC()), nil
-				} else {
-					// Seconds
-					return r.c.applyTimezone(time.Unix(v, 0).UTC()), nil
-				}
-			default:
-				return v, nil
+		switch r.ColumnTypeDatabaseTypeName(i) {
+		case "DATE", "DATETIME", "TIMESTAMP":
+			// Check for explicit opt-in first.  This fixes the bug for micro/nano users
+			// without breaking the legacy heuristic for existing users.
+			switch r.c.integerTimeFormat {
+			case "unix_micro":
+				return r.c.applyTimezone(time.UnixMicro(v).UTC()), nil
+			case "unix_nano":
+				return r.c.applyTimezone(time.Unix(0, v).UTC()), nil
 			}
+
+			// Legacy Heuristic (mattn/go-sqlite3 compatibility).  NOTE: This heuristic
+			// fails for Millisecond timestamps representing dates before Sept 9, 2001
+			// (value < 1e12).
+
+			// Is it a seconds timestamp or a milliseconds
+			// timestamp?
+			if v > 1e12 || v < -1e12 {
+				// Milliseconds
+				return r.c.applyTimezone(time.UnixMilli(v).UTC()), nil
+			}
+
+			// Seconds
+			return r.c.applyTimezone(time.Unix(v, 0).UTC()), nil
+		default:
+			return v, nil
 		}
 	case sqlite3.SQLITE_FLOAT:
 		v, err := r.c.columnDouble(r.pstmt, i)

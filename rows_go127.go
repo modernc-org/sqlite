@@ -18,9 +18,13 @@ import (
 var _ driver.RowsColumnScanner = (*rows)(nil)
 
 // ScanColumn stores INTEGER and FLOAT columns into *int64, *float64 and
-// **float64 directly. Everything else is converted by value and
-// sql.ConvertAssign, exactly as with Next.
+// **float64 directly. Everything else, a nil destination included, is
+// converted by value and sql.ConvertAssign, exactly as with Next.
 func (r *rows) ScanColumn(scanCtx driver.ScanContext, index int, dest any) (err error) {
+	if r.c.closed() {
+		return driver.ErrBadConn
+	}
+
 	ct, err := r.c.columnType(r.pstmt, index)
 	if err != nil {
 		return err
@@ -34,25 +38,33 @@ func (r *rows) ScanColumn(scanCtx driver.ScanContext, index int, dest any) (err 
 
 		switch d := dest.(type) {
 		case *int64:
-			*d, err = r.c.columnInt64(r.pstmt, index)
-			return err
+			if d != nil {
+				*d, err = r.c.columnInt64(r.pstmt, index)
+				return err
+			}
 		case *float64:
-			v, err := r.c.columnInt64(r.pstmt, index)
-			*d = float64(v)
-			return err
+			if d != nil {
+				v, err := r.c.columnInt64(r.pstmt, index)
+				*d = float64(v)
+				return err
+			}
 		}
 	case sqlite3.SQLITE_FLOAT:
 		switch d := dest.(type) {
 		case *float64:
-			*d, err = r.c.columnDouble(r.pstmt, index)
-			return err
+			if d != nil {
+				*d, err = r.c.columnDouble(r.pstmt, index)
+				return err
+			}
 		case **float64:
-			v, err := r.c.columnDouble(r.pstmt, index)
-			*d = &v
-			return err
+			if d != nil {
+				v, err := r.c.columnDouble(r.pstmt, index)
+				*d = &v
+				return err
+			}
 		}
 	case sqlite3.SQLITE_NULL:
-		if d, ok := dest.(**float64); ok {
+		if d, ok := dest.(**float64); ok && d != nil {
 			*d = nil
 			return nil
 		}
