@@ -89,7 +89,7 @@ func sqliteTailIsEmpty(t testing.TB, c *conn, v string) (firstOK, tailEmpty bool
 	defer c.free(p)
 
 	psql := p
-	pstmt, err := c.prepareV2(&psql)
+	pstmt, err := c.prepareV3(&psql, 0)
 	if err != nil || pstmt == 0 {
 		return false, false
 	}
@@ -97,7 +97,7 @@ func sqliteTailIsEmpty(t testing.TB, c *conn, v string) (firstOK, tailEmpty bool
 	c.finalize(pstmt)
 	for *(*byte)(unsafe.Pointer(psql)) != 0 {
 		prev := psql
-		pstmt, err := c.prepareV2(&psql)
+		pstmt, err := c.prepareV3(&psql, 0)
 		if err != nil {
 			return true, false
 		}

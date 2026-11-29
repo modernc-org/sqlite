@@ -262,7 +262,7 @@ func TestSharedCacheWaitAfterContextDone(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, c2, tx1 := sharedCacheConns(t, "sharedcache-early-"+tc.name, false)
 			dc2 := driverConn(t, c2)
-			s, err := newStmt(dc2, "BEGIN IMMEDIATE")
+			s, err := newStmt(dc2, "BEGIN IMMEDIATE", 0)
 			if err != nil {
 				t.Fatal(err)
 			}

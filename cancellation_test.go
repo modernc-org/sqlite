@@ -19,7 +19,7 @@ func TestInterruptBeforeFirstStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	s, err := newStmt(c, `WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<10000) SELECT sum(x) FROM n`)
+	s, err := newStmt(c, `WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<10000) SELECT sum(x) FROM n`, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
