@@ -166,10 +166,25 @@ func join(a []string) (r string) {
 // scanAll returns, per row, what Scan stored into a new destination made by
 // mk, or the error it returned, or the panic it raised. database/sql itself
 // panics for some typed nil destinations, such as a nil *string or *bool and
-// a non-string value, on either path. After such a panic Rows.Close would wait
-// forever for the read lock Scan still holds, so the rows are left open.
+// a non-string value, or a nil *sql.NullInt64, on either path. After such a
+// panic Rows.Close would wait forever for the read lock Scan still holds, and
+// Conn.Close for the rows, so both are left open and the driver connection
+// under them is closed directly. Left open, one connection per panic, their
+// files would use up the file descriptors on OpenBSD and stop the TempDir
+// cleanup on Windows.
 func scanAll(t *testing.T, db *sql.DB, query string, mk func() any) (r []string) {
-	rows, err := db.Query(query)
+	ctx := context.Background()
+	c, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var dc driver.Conn
+	if err := c.Raw(func(x any) error { dc = x.(driver.Conn); return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := c.QueryContext(ctx, query)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +192,9 @@ func scanAll(t *testing.T, db *sql.DB, query string, mk func() any) (r []string)
 	defer func() {
 		if e := recover(); e != nil {
 			r = append(r, fmt.Sprint("panic: ", e))
+			if err := dc.Close(); err != nil {
+				t.Error(err)
+			}
 		}
 	}()
 
@@ -194,6 +212,7 @@ func scanAll(t *testing.T, db *sql.DB, query string, mk func() any) (r []string)
 	}
 
 	rows.Close()
+	c.Close()
 	return r
 }
 
