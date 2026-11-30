@@ -27,7 +27,10 @@ type stmt struct {
 // isDone reports whether the watcher of a call's context saw it end.
 func isDone(done *int32) bool { return done != nil && atomic.LoadInt32(done) != 0 }
 
-func newStmt(c *conn, sql string) (*stmt, error) {
+// newStmt prepares sql with the sqlite3_prepare_v3 flags prepFlags. A script's
+// statements, prepared again one at a time as it runs, are prepared without
+// them.
+func newStmt(c *conn, sql string, prepFlags uint32) (*stmt, error) {
 	p, err := libc.CString(sql)
 	if err != nil {
 		return nil, err
@@ -35,9 +38,9 @@ func newStmt(c *conn, sql string) (*stmt, error) {
 	s := &stmt{c: c, psql: p}
 
 	// Attempt to prepare the statement immediately
-	// We make a copy of the pointer because prepareV2 advances it
+	// We make a copy of the pointer because prepareV3 advances it
 	psql := p
-	pstmt, err := c.prepareV2(&psql)
+	pstmt, err := c.prepareV3(&psql, prepFlags)
 	if err != nil {
 		c.free(p)
 		return nil, err
@@ -210,7 +213,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	// FALLBACK PATH: Multi-statement script
 	for psql := s.psql; *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done); {
-		if pstmt, err = s.c.prepareV2(&psql); err != nil {
+		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			return nil, err
 		}
 
@@ -412,7 +415,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 	// FALLBACK PATH: Multi-statement script
 	for psql := s.psql; *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done); {
-		if pstmt, err = s.c.prepareV2(&psql); err != nil {
+		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			if r != nil {
 				r.Close()
 			}
