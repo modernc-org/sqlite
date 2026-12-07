@@ -26,6 +26,34 @@
 // cache configuration, and this package's init runs before any code in a
 // package importing it.
 //
+// # Vector BLOB Encoding
+//
+// A vec0 float[N] column accepts vectors as JSON text or as a compact BLOB
+// of little-endian IEEE 754 float32 values (4 bytes per dimension). Passing
+// a []byte BLOB avoids JSON encoding and parsing overhead and can be built
+// with encoding/binary and math from the standard library:
+//
+//	func encodeFloat32(v []float32) []byte {
+//		b := make([]byte, len(v)*4)
+//		for i, x := range v {
+//			binary.LittleEndian.PutUint32(b[i*4:], math.Float32bits(x))
+//		}
+//		return b
+//	}
+//
+// # KNN Queries with JOIN
+//
+// For standalone KNN queries, sqlite-vec derives k from the query's LIMIT
+// clause. When joining a vec0 table with another table, SQLite's query
+// planner cannot push a top-level LIMIT down to the virtual table, so
+// specify k explicitly with an AND k = ? predicate instead:
+//
+//	SELECT d.id, d.title, v.distance
+//	FROM vec_examples v
+//	JOIN documents d ON d.id = v.rowid
+//	WHERE v.embedding MATCH ? AND k = ?
+//	ORDER BY v.distance
+//
 // # License
 //
 // sqlite-vec is Copyright (c) 2024 Alex Garcia and is dual-licensed Apache-2.0
