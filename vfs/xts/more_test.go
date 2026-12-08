@@ -66,11 +66,16 @@ func backup(t testing.TB, db *sql.DB, uri string) error {
 // A plain database becomes an encrypted one and back, with VACUUM INTO and
 // with the backup interface. A source in WAL mode goes through VACUUM INTO,
 // which writes a rollback-mode header; the backup interface copies its
-// header as it is, and that is refused.
+// header as it is, which makes the copy a database in WAL mode, and on a
+// base without shared memory that is refused.
 func TestConvert(t *testing.T) {
-	vfs := register(t, testKey(30))
-	for _, mode := range []string{"delete", "wal"} {
+	for _, mode := range []string{"delete", "wal", "wal on a base without shared memory"} {
 		t.Run(mode, func(t *testing.T) {
+			vfs, refused := register(t, testKey(30)), false
+			if mode, refused = strings.CutSuffix(mode, " on a base without shared memory"); refused {
+				vfs = registerOver(t, newHookVFS(t).name, testKey(30))
+			}
+
 			dir := t.TempDir()
 			plain := open(t, filepath.Join(dir, "plain.db"), "", "_pragma=journal_mode("+mode+")")
 			plain.SetMaxOpenConns(1)
@@ -114,7 +119,7 @@ func TestConvert(t *testing.T) {
 			before := filesOf(t, dir)
 			err := backup(t, plain, fmt.Sprintf("file:%s?vfs=%s", dst, vfs))
 			d = open(t, dst, vfs, "")
-			if mode == "wal" {
+			if refused {
 				if err == nil {
 					t.Fatal("the backup of a WAL-mode source succeeded")
 				}
@@ -128,7 +133,7 @@ func TestConvert(t *testing.T) {
 					t.Fatalf("backup: %v", err)
 				}
 
-				if got := queryString(t, d, "select count(*) from t"); got != "500" {
+				if got := queryString(t, d, "select count(*) || ' ' || (select * from pragma_journal_mode) from t"); got != "500 "+mode {
 					t.Fatalf("the destination after the backup: %s", got)
 				}
 			}
@@ -628,10 +633,11 @@ func TestHandlesAreNotReused(t *testing.T) {
 
 // PRAGMA journal_mode=WAL without the name of a database goes to every
 // database of the connection, and SQLite asks only the main one's VFS
-// about it. An encrypted database attached to a plain main one stays out of
-// WAL mode all the same: the header that says WAL is not written.
+// about it. An encrypted database on a base without shared memory, attached
+// to a plain main one, stays out of WAL mode all the same: the header that
+// says WAL is not written.
 func TestWALRefusedAttached(t *testing.T) {
-	enc := register(t, testKey(63))
+	enc := registerOver(t, newHookVFS(t).name, testKey(63))
 	for _, exclusive := range []bool{false, true} {
 		t.Run(fmt.Sprintf("exclusive=%v", exclusive), func(t *testing.T) {
 			dir := t.TempDir()

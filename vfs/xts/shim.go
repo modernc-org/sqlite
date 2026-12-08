@@ -170,8 +170,15 @@ type registration struct {
 	mu     sync.RWMutex
 	closed bool
 
-	db, journal, length *xts
-	check               []byte
+	db, journal, length, wal *xts
+	check                    []byte
+
+	// nodes are the databases that have a write-ahead log open, and dbs
+	// the database files that are open, both by the name SQLite opens the
+	// database under.
+	nodesMu sync.Mutex
+	nodes   map[string]*walNode
+	dbs     map[string]map[*shimFile]struct{}
 
 	// The methods of the base that take no file and no name, copied when
 	// the registration was made.
@@ -224,6 +231,7 @@ const (
 	kindDB                      // a database
 	kindTemp                    // a temporary file, under a key of its own
 	kindJournal                 // a rollback journal
+	kindWAL                     // a write-ahead log
 )
 
 // shimFile is an open file of a registration.
@@ -233,6 +241,22 @@ type shimFile struct {
 	f     file       // the content; nil for kindRaw
 	st    *baseStore // the file of the base VFS
 	zName uintptr    // the name SQLite opened it under, or 0
+
+	// Of a database with a name and of a write-ahead log: the name of the
+	// database.
+	name string
+	// Of a database: whether the file of the base has shared memory, which
+	// is where a write-ahead log is possible, and the lock the base has
+	// granted on it.
+	shm   bool
+	level atomic.Int32
+	// Of a write-ahead log: the node it is a log of. Of a database: the
+	// node its locks of the wal-index are in, when it has asked for one.
+	node *walNode
+	// Of a write-ahead log: the name of its database as the pointer SQLite
+	// has for it, which is the zName of the database file of the same
+	// connection.
+	zDB uintptr
 }
 
 func fileOf(pFile uintptr) *shimFile {
@@ -366,6 +390,10 @@ func Register(base string, key []byte) (name string, _ io.Closer, err error) {
 		return "", nil, err
 	}
 
+	if r.wal, err = derive(key, labelWAL); err != nil {
+		return "", nil, err
+	}
+
 	c, err := derive(key, labelKeyCheck)
 	if err != nil {
 		return "", nil, err
@@ -463,7 +491,8 @@ func (r *registration) Close() error {
 	}
 
 	r.closed = true
-	r.db, r.journal, r.length, r.check = nil, nil, nil, nil
+	r.db, r.journal, r.length, r.wal, r.check = nil, nil, nil, nil, nil
+	r.nodes, r.dbs = nil, nil
 	r.mu.Unlock()
 	tls := libc.NewTLS()
 	defer tls.Close()
@@ -475,25 +504,35 @@ func (r *registration) Close() error {
 	return nil
 }
 
-var ioMethods = sqlite3.Tsqlite3_io_methods{FiVersion: 1}
+// ioMethods are the methods of every file but a database on a base that
+// has shared memory, which has ioMethodsShm: with the methods of shared
+// memory SQLite keeps a write-ahead log for any number of connections.
+var ioMethods, ioMethodsShm = sqlite3.Tsqlite3_io_methods{FiVersion: 1}, sqlite3.Tsqlite3_io_methods{FiVersion: 2}
 
 func init() {
-	set(&ioMethods.FxClose, fClose)
-	set(&ioMethods.FxRead, fRead)
-	set(&ioMethods.FxWrite, fWrite)
-	set(&ioMethods.FxTruncate, fTruncate)
-	set(&ioMethods.FxSync, fSync)
-	set(&ioMethods.FxFileSize, fFileSize)
-	set(&ioMethods.FxLock, fLock)
-	set(&ioMethods.FxUnlock, fUnlock)
-	set(&ioMethods.FxCheckReservedLock, fCheckReservedLock)
-	set(&ioMethods.FxFileControl, fFileControl)
-	set(&ioMethods.FxSectorSize, fSectorSize)
-	set(&ioMethods.FxDeviceCharacteristics, fDeviceCharacteristics)
+	for _, m := range []*sqlite3.Tsqlite3_io_methods{&ioMethods, &ioMethodsShm} {
+		set(&m.FxClose, fClose)
+		set(&m.FxRead, fRead)
+		set(&m.FxWrite, fWrite)
+		set(&m.FxTruncate, fTruncate)
+		set(&m.FxSync, fSync)
+		set(&m.FxFileSize, fFileSize)
+		set(&m.FxLock, fLock)
+		set(&m.FxUnlock, fUnlock)
+		set(&m.FxCheckReservedLock, fCheckReservedLock)
+		set(&m.FxFileControl, fFileControl)
+		set(&m.FxSectorSize, fSectorSize)
+		set(&m.FxDeviceCharacteristics, fDeviceCharacteristics)
+	}
+
+	set(&ioMethodsShm.FxShmMap, fShmMap)
+	set(&ioMethodsShm.FxShmLock, fShmLock)
+	set(&ioMethodsShm.FxShmBarrier, fShmBarrier)
+	set(&ioMethodsShm.FxShmUnmap, fShmUnmap)
 }
 
 // The query parameters the VFS looks at, as C strings.
-var cNolock, cImmutable = mustCString("nolock"), mustCString("immutable")
+var cNolock, cImmutable, cReadonlyShm, cExclusive = mustCString("nolock"), mustCString("immutable"), mustCString("readonly_shm"), mustCString("exclusive")
 
 func mustCString(s string) uintptr {
 	p, err := libc.CString(s)
@@ -544,10 +583,31 @@ func xOpen(tls *libc.TLS, pVfs, zName, pFile uintptr, flags int32, pOutFlags uin
 		if uriBool(tls, zName, cNolock) && !uriBool(tls, zName, cImmutable) {
 			return sqlite3.SQLITE_CANTOPEN
 		}
+	case flags&sqlite3.SQLITE_OPEN_WAL != 0 && zName != 0:
+		// The log of a database is open in one process at a time: this is
+		// where another one is told that the database is busy, before the
+		// log is looked at.
+		f.kind = kindWAL
+		if uriBool(tls, zName, cReadonlyShm) || uriBool(tls, zName, cExclusive) {
+			// What readonly_shm=1 asks for, that the wal-index of the
+			// base be not written, the package does not do. And SQLite
+			// gets here without the methods of shared memory when the
+			// connection locks the database for itself alone: a
+			// database opened with exclusive=1 has no log that way
+			// either.
+			return sqlite3.SQLITE_CANTOPEN
+		}
+
+		f.zDB = sqlite3.Xsqlite3_filename_database(tls, zName)
+		f.name = libc.GoString(f.zDB)
+		node, rc := r.acquire(tls, f.name)
+		if rc != sqlite3.SQLITE_OK {
+			return rc
+		}
+
+		f.node = node
 	default:
-		// A write-ahead log, which this format does not have, also not the
-		// one SQLite keeps for a connection in exclusive locking mode; or a
-		// kind of file the package does not know.
+		// A kind of file the package does not know.
 		return sqlite3.SQLITE_CANTOPEN
 	}
 
@@ -571,6 +631,10 @@ func xOpen(tls *libc.TLS, pVfs, zName, pFile uintptr, flags int32, pOutFlags uin
 		}
 
 		f.st.free()
+		if f.kind == kindWAL {
+			r.drop(tls, f.node, 0)
+		}
+
 		return rc
 	}
 
@@ -584,6 +648,28 @@ func xOpen(tls *libc.TLS, pVfs, zName, pFile uintptr, flags int32, pOutFlags uin
 
 	hdr.handle = addObject(f)
 	hdr.methods = uintptr(unsafe.Pointer(&ioMethods))
+	if f.kind == kindDB && zName != 0 {
+		// With exclusive=1 the VFS of Windows lets nobody else open the
+		// file, also not the package for the node of a log: such a
+		// database is one on a base without shared memory, everywhere.
+		f.name = libc.GoString(zName)
+		if f.shm = hasShm(base) && !uriBool(tls, zName, cExclusive); f.shm {
+			hdr.methods = uintptr(unsafe.Pointer(&ioMethodsShm))
+		}
+
+		r.nodesMu.Lock()
+		if r.dbs == nil {
+			r.dbs = map[string]map[*shimFile]struct{}{}
+		}
+
+		if r.dbs[f.name] == nil {
+			r.dbs[f.name] = map[*shimFile]struct{}{}
+		}
+
+		r.dbs[f.name][f] = struct{}{}
+		r.nodesMu.Unlock()
+	}
+
 	r.open.Add(1)
 	return sqlite3.SQLITE_OK
 }
@@ -609,6 +695,8 @@ func (f *shimFile) setup(tls *libc.TLS) int32 {
 		}
 
 		f.f = &dbFile{st: f.st, c: c}
+	case kindWAL:
+		f.f = newWALFile(f.st, r.wal, &f.node.sh)
 	case kindJournal:
 		base := r.base
 		f.f = &journalFile{
@@ -781,11 +869,31 @@ func fClose(tls *libc.TLS, pFile uintptr) int32 {
 		journals.CompareAndDelete(f.zName, f)
 	}
 
+	r := f.reg
+	if f.kind == kindDB && f.name != "" {
+		// SQLite has ended the use this handle made of the wal-index
+		// before it closes the database; if a lock is left, it goes here.
+		// The base gives up the locks on the database when it closes the
+		// file: the handle is forgotten before that.
+		fShmRelease(f)
+		f.level.Store(0)
+		r.nodesMu.Lock()
+		if delete(r.dbs[f.name], f); len(r.dbs[f.name]) == 0 {
+			delete(r.dbs, f.name)
+		}
+
+		r.nodesMu.Unlock()
+	}
+
 	rc := fn[func(*libc.TLS, uintptr) int32](methodsOf(f.st.p).FxClose)(tls, f.st.p)
 	f.st.free()
 	objects.Delete(hdr.handle)
 	hdr.methods, hdr.handle = 0, 0
-	f.reg.open.Add(-1)
+	if f.kind == kindWAL {
+		r.drop(tls, f.node, f.zDB)
+	}
+
+	r.open.Add(-1)
 	return rc
 }
 
@@ -817,9 +925,10 @@ func fWrite(tls *libc.TLS, pFile, zBuf uintptr, n int32, off int64) int32 {
 	}
 
 	p := unsafe.Slice((*byte)(unsafe.Pointer(zBuf)), n)
-	if f.kind == kindDB && off <= 18 && off+int64(n) >= 20 && p[18-off] == 2 && p[19-off] == 2 {
-		// A header that says the database is in WAL mode. Stored, it
-		// would make the database one that cannot be opened here.
+	if f.kind == kindDB && !f.shm && off <= 18 && off+int64(n) >= 20 && p[18-off] == 2 && p[19-off] == 2 {
+		// A header that says the database is in WAL mode, on a base
+		// without shared memory. Stored, it would make the database one
+		// that cannot be opened here.
 		return sqlite3.SQLITE_IOERR_WRITE
 	}
 
@@ -865,6 +974,10 @@ func fLock(tls *libc.TLS, pFile uintptr, level int32) int32 {
 		return rc
 	}
 
+	if level > f.level.Load() {
+		f.level.Store(level)
+	}
+
 	if f.kind == kindDB && level == sqlite3.SQLITE_LOCK_SHARED {
 		// SQLite asks for a shared lock when it holds none: the beginning
 		// of a transaction. Before it looks at a journal, the key is known
@@ -872,6 +985,7 @@ func fLock(tls *libc.TLS, pFile uintptr, level int32) int32 {
 		// such lock to the next.
 		if rc := f.checkKey(tls); rc != sqlite3.SQLITE_OK {
 			fn[func(*libc.TLS, uintptr, int32) int32](methodsOf(f.st.p).FxUnlock)(tls, f.st.p, 0)
+			f.level.Store(0)
 			return rc
 		}
 	}
@@ -881,6 +995,13 @@ func fLock(tls *libc.TLS, pFile uintptr, level int32) int32 {
 
 func fUnlock(tls *libc.TLS, pFile uintptr, level int32) int32 {
 	f := fileOf(pFile)
+
+	// What is recorded of the lock is never more than the base holds: it
+	// is lowered before the base is asked, whatever the base then answers.
+	if level < f.level.Load() {
+		f.level.Store(level)
+	}
+
 	return fn[func(*libc.TLS, uintptr, int32) int32](methodsOf(f.st.p).FxUnlock)(tls, f.st.p, level)
 }
 
@@ -939,12 +1060,19 @@ func fFileControl(tls *libc.TLS, pFile uintptr, op int32, pArg uintptr) int32 {
 	case sqlite3.SQLITE_FCNTL_PRAGMA:
 		// char *azArg[]: the place of the answer, the name, the value.
 		arg := unsafe.Slice((*uintptr)(unsafe.Pointer(pArg)), 3)
-		if arg[1] != 0 && arg[2] != 0 && strings.EqualFold(libc.GoString(arg[1]), "journal_mode") {
+		if !f.shm && arg[1] != 0 && arg[2] != 0 && strings.EqualFold(libc.GoString(arg[1]), "journal_mode") {
 			// As SQLite reads the value: the first mode it is a prefix of.
 			if v := strings.ToLower(libc.GoString(arg[2])); v != "" && strings.HasPrefix("wal", v) {
 				arg[0] = sqlite3.Xsqlite3_mprintf(tls, walMessage, 0)
 				return sqlite3.SQLITE_ERROR
 			}
+		}
+
+	case sqlite3.SQLITE_FCNTL_LOCK_TIMEOUT:
+		// The locks of a wal-index are in the process and do not wait:
+		// SQLite is not told that locks block.
+		if f.shm {
+			return sqlite3.SQLITE_NOTFOUND
 		}
 
 	case sqlite3.SQLITE_FCNTL_SYNC:
@@ -975,8 +1103,9 @@ func fFileControl(tls *libc.TLS, pFile uintptr, op int32, pArg uintptr) int32 {
 	return forward()
 }
 
-// walMessage is the answer to PRAGMA journal_mode=WAL, a C string.
-var walMessage = mustCString("the encrypting VFS has no write-ahead log")
+// walMessage is the answer to PRAGMA journal_mode=WAL for a database that
+// cannot have a write-ahead log, a C string.
+var walMessage = mustCString("the encrypting VFS has a write-ahead log only on a VFS with shared memory, and not with exclusive=1")
 
 // journalOf opens, through the base and without the cipher, the journal of
 // the database this file is. The caller closes what it gets with done; a nil
@@ -987,9 +1116,17 @@ var walMessage = mustCString("the encrypting VFS has no write-ahead log")
 // those SQLite uses when it looks into the journal of another database
 // (pager_delsuper): a read-only open as a super-journal.
 func (f *shimFile) journalOf(tls *libc.TLS) (st *baseStore, done func(), rc int32) {
+	flags := int32(sqlite3.SQLITE_OPEN_READONLY | sqlite3.SQLITE_OPEN_SUPER_JOURNAL)
+	return f.beside(tls, sqlite3.Xsqlite3_filename_journal(tls, f.zName), flags)
+}
+
+// beside opens, through the base, without the cipher and for reading, a
+// file SQLite keeps next to the database this file is, by the name SQLite
+// has for it. The caller closes what it gets with done; a nil store with
+// SQLITE_OK says that there is no such file.
+func (f *shimFile) beside(tls *libc.TLS, name uintptr, flags int32) (st *baseStore, done func(), rc int32) {
 	r := f.reg
 	b := vfsOf(r.base)
-	name := sqlite3.Xsqlite3_filename_journal(tls, f.zName)
 	res := alloc(tls, 8)
 	file := alloc(tls, int(b.FszOsFile))
 	free := func() {
@@ -1017,7 +1154,6 @@ func (f *shimFile) journalOf(tls *libc.TLS) (st *baseStore, done func(), rc int3
 		return nil, func() {}, sqlite3.SQLITE_OK
 	}
 
-	flags := int32(sqlite3.SQLITE_OPEN_READONLY | sqlite3.SQLITE_OPEN_SUPER_JOURNAL)
 	rc = fn[func(*libc.TLS, uintptr, uintptr, uintptr, int32, uintptr) int32](b.FxOpen)(tls, r.base, name, file, flags, 0)
 	opened := (*sqlite3.Tsqlite3_file)(unsafe.Pointer(file)).FpMethods != 0
 	st = &baseStore{tls: tls, p: file}
@@ -1081,35 +1217,67 @@ func (f *shimFile) checkKey(tls *libc.TLS) int32 {
 	}
 
 	// Page 1 may have been torn by a crash. Then there is a journal that
-	// restores it, and its prefix reached the storage before the page was
-	// touched.
+	// restores it, whose prefix reached the storage before the page was
+	// touched, or a write-ahead log the page was being copied from.
 	if f.zName == 0 {
 		return sqlite3.SQLITE_NOTADB
 	}
 
+	for _, proof := range []func(*libc.TLS) (bool, int32){f.journalProof, f.walProof} {
+		switch ok, rc := proof(tls); {
+		case rc != sqlite3.SQLITE_OK:
+			return rc
+		case ok:
+			return sqlite3.SQLITE_OK
+		}
+	}
+
+	return sqlite3.SQLITE_NOTADB
+}
+
+// journalProof reports whether the database has a rollback journal that was
+// written under the key of the registration.
+func (f *shimFile) journalProof(tls *libc.TLS) (bool, int32) {
 	st, done, rc := f.journalOf(tls)
-	if rc != sqlite3.SQLITE_OK {
-		return rc
+	if rc != sqlite3.SQLITE_OK || st == nil {
+		return false, rc
 	}
 
 	defer done()
 
-	if st == nil {
-		return sqlite3.SQLITE_NOTADB
-	}
-
 	r, err := st.size()
 	if err != nil {
-		return rcOf(err, sqlite3.SQLITE_IOERR_FSTAT)
+		return false, rcOf(err, sqlite3.SQLITE_IOERR_FSTAT)
 	}
 
-	if s, err := f.journal(st).prefix(r); err != nil {
-		return rcOf(err, sqlite3.SQLITE_IOERR_READ)
-	} else if s == 0 {
-		return sqlite3.SQLITE_NOTADB
+	s, err := f.journal(st).prefix(r)
+	if err != nil {
+		return false, rcOf(err, sqlite3.SQLITE_IOERR_READ)
 	}
 
-	return sqlite3.SQLITE_OK
+	return s != 0, sqlite3.SQLITE_OK
+}
+
+// walProof reports whether the database has a write-ahead log that was
+// written under the key of the registration. A checkpoint copies page 1
+// into the database from a frame of the log, and the log is not begun again
+// before the checkpoint is over: while the page can be torn, the log has
+// the first frame of the generation the page came from.
+func (f *shimFile) walProof(tls *libc.TLS) (bool, int32) {
+	flags := int32(sqlite3.SQLITE_OPEN_READONLY | sqlite3.SQLITE_OPEN_WAL)
+	st, done, rc := f.beside(tls, sqlite3.Xsqlite3_filename_wal(tls, f.zName), flags)
+	if rc != sqlite3.SQLITE_OK || st == nil {
+		return false, rc
+	}
+
+	defer done()
+
+	ok, err := walProof(st, f.reg.wal)
+	if err != nil {
+		return false, rcOf(err, sqlite3.SQLITE_IOERR_READ)
+	}
+
+	return ok, sqlite3.SQLITE_OK
 }
 
 // checkSuper is asked before a transaction over several databases commits,
