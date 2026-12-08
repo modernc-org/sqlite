@@ -92,9 +92,10 @@ In scope, with a security consequence:
   own page cache and none of this code runs.
 - The encrypting VFS in `vfs/xts`, when an application registers one with
   `xts.Register`. What it promises: the content of the database, of its
-  rollback journal and of its temporary files cannot be read from the
-  storage without the key, and another key, or a program without the key,
-  changes no file of the database, with the two exceptions the package
+  rollback journal, of its write-ahead log and of its temporary files cannot
+  be read from the storage without the key, and another key, or a program
+  without the key, changes neither the database nor its rollback journal or
+  write-ahead log, under the conditions and with the exceptions the package
   documentation names. A way to read content without the key, content in
   plain text on the storage, or a file such a program changes is in scope.
   What it does not promise, and what is therefore not a vulnerability: a

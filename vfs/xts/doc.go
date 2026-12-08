@@ -20,13 +20,15 @@
 // The package derives no key from a password.
 //
 // Locking, also between processes, and the code for each platform are those
-// of the VFS underneath. An encrypted database is used like any other, with
-// the differences this text lists.
+// of the VFS underneath, with one difference: a database in WAL mode is used
+// by one process at a time. An encrypted database is used like any other,
+// with the differences this text lists.
 //
 // # What it protects
 //
 // Without the key nobody reads the content of the database, of its rollback
-// journal or of the temporary files SQLite makes while it works on it.
+// journal, of its write-ahead log or of the temporary files SQLite makes
+// while it works on it.
 //
 // It is the protection a disk encryption gives, and no more:
 //
@@ -39,6 +41,10 @@
 //     blocks at equal offsets are equal. Use a key for one database only.
 //   - The sizes of the files, their names and the times they change are
 //     there for anyone to see.
+//   - The header of a write-ahead log is stored without the cipher: the page
+//     size, the number of checkpoints so far, and two numbers SQLite draws
+//     at random. How many frames a log has follows from its size. Which
+//     pages they are of does not show.
 //   - Two things are stored in plain text, both names of files and no
 //     content: a super-journal, the file SQLite keeps for the time of a
 //     transaction over several databases, which holds the names of their
@@ -67,20 +73,62 @@
 // SQLite has it. And when the main database is in memory or temporary,
 // SQLite uses no super-journal and commits the databases one after another.
 //
+// # The write-ahead log
+//
+// "PRAGMA journal_mode=WAL" works where the VFS underneath has shared
+// memory, as SQLite's own "unix", "unix-excl" and "win32" have. The log is
+// encrypted as the database is.
+//
+// One process at a time has the log of a database open, through one
+// registration and under one name of the file. SQLite keeps an index of a
+// log in shared memory, which its VFSs keep in a file next to the database
+// so that processes can share it, and the index holds checksums of the
+// content of pages. The package keeps it in the memory of the process
+// instead, for the connections of that process. While one of them has the
+// log open, every other process finds the database busy, with the key or
+// without it: SQLITE_BUSY, after the time its busy timeout says. So does a
+// second registration in the same process, and so does the same file opened
+// under a second name that the VFS underneath knows to be the same file, as
+// it knows a hard link on Unix. A second name it does not know to be the
+// same file, as a hard link on Windows, must not be used, with the cipher
+// as without it: nothing keeps the two apart. In the rollback modes
+// processes share a database as they do without the cipher.
+//
+// What follows from it:
+//
+//   - The first connection of a process reads the whole log to build the
+//     index, as SQLite does after a crash.
+//   - The file SQLite's VFS keeps its index in, the name of the database
+//     with "-shm", is there while the log is open, but not for a database
+//     "unix-excl" has opened for writing. The package holds its locks and
+//     writes zeros into it and nothing else. The directory has to be
+//     writable for it, also for a connection that only reads, and the query
+//     parameter readonly_shm=1 is refused.
+//   - The file is deleted when the last connection closes, also when the
+//     log is kept with SQLITE_FCNTL_PERSIST_WAL, where SQLite leaves it.
+//   - A connection that has not used the database yet and leaves WAL mode
+//     while another process has the log is told SQLITE_BUSY at once,
+//     without the wait of the busy timeout.
+//
+// On a VFS without shared memory there is no write-ahead log: "unix-none",
+// "unix-dotfile", and a VFS made by [modernc.org/sqlite/vfs.Register]. Nor
+// is there one for a database opened with the query parameter exclusive=1,
+// with which the VFS of Windows lets nobody else open the file, the package
+// included. There "PRAGMA journal_mode=WAL" fails with an error, also under
+// "PRAGMA locking_mode=EXCLUSIVE", and a database that says in its header
+// that it is in WAL mode is not written: such a header comes with a copy
+// that SQLite's backup interface makes of a WAL-mode database, and that
+// copy fails. If its destination has a journal, the destination is as it
+// was; with "PRAGMA journal_mode=OFF" it is damaged, as after any failed
+// write in that mode. Copy a WAL-mode database with VACUUM INTO there, or
+// switch it to a rollback mode first. A database that is in WAL mode
+// already is not opened there: SQLITE_CANTOPEN.
+//
 // # What it does not do
 //
-// There is no write-ahead log. "PRAGMA journal_mode=WAL" fails with an
-// error, also under "PRAGMA locking_mode=EXCLUSIVE", and a database that
-// says in its header that it is in WAL mode is not written: such a header
-// comes with a copy that SQLite's backup interface makes of a WAL-mode
-// database, and that copy fails. If its destination has a journal, the
-// destination is as it was; with "PRAGMA journal_mode=OFF" it is damaged, as
-// after any failed write in that mode. Copy a WAL-mode database with VACUUM
-// INTO instead, or switch it to a rollback mode first.
-//
-// There is no shared memory and no memory mapping, and the query parameter
-// nolock=1 is refused: SQLite would then lock nothing and still act on
-// journals, with no moment left at which the key could be checked first.
+// There is no memory mapping, and the query parameter nolock=1 is refused:
+// SQLite would then lock nothing and still act on journals, with no moment
+// left at which the key could be checked first.
 //
 // The files are not those of SQLCipher or of the SQLite Encryption
 // Extension, and not those of the vfs/xts package of
@@ -98,14 +146,37 @@
 // open, without the cipher, since it was empty can delete a journal by
 // changing its journal mode.
 //
+// A write-ahead log is stored with a header that SQLite reads as one of a
+// version it does not know. A program without the key changes neither the
+// database nor the log, if the database is not empty and the log is more
+// than its header, with the header as it was written. The file with "-shm"
+// is SQLite's own, to make, to change and to delete. Such a program fails
+// with SQLITE_BUSY while the package has the log open. Afterwards it fails
+// with SQLITE_CANTOPEN on every statement, or with
+// SQLITE_READONLY_RECOVERY if it may only read the shared memory, and its
+// close, which reports no error, leaves the files alone. This holds for a
+// SQLite that refuses a log of a version it does not know, as 3.54.1 does,
+// and also for a program that had the database open before the log was
+// written: what it knew of the log is made invalid when the package opens
+// the log. A log of the header alone holds no transaction, and SQLite
+// treats it as one of its own that is empty; a log next to an empty
+// database file it deletes, with the cipher as without it. The other way
+// round, a log that SQLite wrote without the package next to an encrypted
+// database is refused through the package with SQLITE_CANTOPEN, and not
+// taken for an empty one.
+//
+// A loss of power while SQLite copies the log into the database can tear
+// the first page of the database, which is where the key is checked. The log
+// then still has the page, and the key is checked against the log.
+//
 // # Making and unmaking an encrypted database
 //
 // "VACUUM INTO 'file:new.db?vfs=NAME'", run on the plain database, writes an
 // encrypted copy of it. The other way round the plain VFS has to be named,
 // "unix" or "win32": a copy made from a connection that is on the encrypting
 // VFS goes through it as well unless the URI says otherwise. The backup
-// interface copies into an encrypted database too, from a source that is
-// not in WAL mode.
+// interface copies into an encrypted database too; from a source in WAL
+// mode the copy is in WAL mode, which the VFS underneath has to allow.
 //
 // # What it costs
 //
@@ -119,7 +190,10 @@
 // write to a journal first reads where the stored journal ends, its size,
 // its prefix and its length block, about four small reads for a write, and
 // the blocks at its two ends if it does not begin and end on 16 bytes.
-// Writes to the database file cost no read.
+// Writes to the database file cost no read. In WAL mode SQLite writes a
+// frame as its header and its page, as without the cipher, and for every
+// second frame each of the two writes first reads 16 bytes. The first
+// connection of a process reads the whole log.
 //
 // # Format 1
 //
@@ -129,10 +203,11 @@
 // The cipher is XTS-AES-256 as in IEEE Std 1619, without ciphertext
 // stealing: only whole 16-byte blocks are encrypted. A data unit is 4096
 // bytes. The tweak of a data unit is its number as a 64-bit little-endian
-// integer in the first 8 bytes of a block whose other bytes are zero,
-// encrypted with the tweak key; block j of the unit uses that value times
-// alpha to the power j. A range of a file that begins and ends on a block is
-// therefore encrypted on its own, whatever is around it.
+// integer in the first 8 bytes of a block, encrypted with the tweak key;
+// block j of the unit uses that value times alpha to the power j. The other
+// 8 bytes of that block are zero, except in a write-ahead log. A range of a
+// file that begins and ends on a block is therefore encrypted on its own,
+// whatever is around it.
 //
 // Each XTS key is 64 bytes of HKDF-SHA256 (RFC 5869) with the key of the
 // registration as the input keying material, no salt, and one of these
@@ -143,6 +218,7 @@
 //	modernc.org/sqlite/vfs/xts format 1: journal
 //	modernc.org/sqlite/vfs/xts format 1: journal length
 //	modernc.org/sqlite/vfs/xts format 1: key check
+//	modernc.org/sqlite/vfs/xts format 1: write-ahead log
 //
 // A database file: the block at offset x of the content is the block at
 // offset x of the stored file, encrypted under the database key with the
@@ -203,6 +279,53 @@
 //   - What lies between an earlier end of the content and a later write
 //     beyond it is arbitrary; earlier length blocks are among it. SQLite
 //     does not read there.
+//
+// A write-ahead log is stored at the offsets SQLite gives its parts: a
+// header of 32 bytes, then frames, each the 24 bytes of its header and a
+// page.
+//
+//   - The header of the log is not encrypted. It is the header SQLite wrote
+//     with two changes: the version, bytes 4 to 7, is 0x58545301 instead of
+//     3007000, and the checksum, bytes 24 to 31, is computed over the first
+//     24 bytes as they are stored, the way SQLite computes it. A reader
+//     makes the same exchange the other way round as well: a stored header
+//     with 3007000, which is a log SQLite wrote without the package, is
+//     read as one with 0x58545301. A header that is not whole, that has
+//     another version, or whose checksum is not that of its first 24 bytes
+//     is stored and read as it is.
+//   - The frames are encrypted under the write-ahead log key, in blocks at
+//     multiples of 16 from the beginning of the file. The tweak of a block
+//     is the one of its place, with the 8 bytes of the two salts of the
+//     header of the log, as they stand there, as the other 8 bytes of the
+//     block the tweak key encrypts.
+//   - A frame is 8 bytes more than whole blocks. The first frame, and every
+//     second one after it, begins on a block. It is stored as it is, and the
+//     block its page ends in is completed with 8 zero bytes.
+//   - The frames between them begin in the middle of that block and leave
+//     it alone. The header of such a frame is stored as one block, the
+//     next: the first 8 of its 24 bytes, which are the page number and the
+//     size of the database, followed by the last 8, the checksum. The 8
+//     bytes between them are the salts of the header of the log and are not
+//     stored. The page follows at its own place.
+//   - While a transaction is still to compute its checksums again, SQLite
+//     writes frame headers whose last 16 bytes are zero, and replaces them
+//     before it commits. Of such a header that begins in the middle of a
+//     block, the stored block is 8 zero bytes followed by the first 8 bytes
+//     of the header. A writer stores a header in the first form if its 8
+//     middle bytes are the salts of the log and its page number is not
+//     zero, which with a log whose salts are zero includes a header that
+//     ends in 16 zero bytes; in the second form if it is not of the first
+//     and ends in 16 zero bytes; and no other header. A reader takes a
+//     block whose first 4 bytes are not zero for the first form, and any
+//     other for the second.
+//   - A stored log of 32 bytes or more ends on a block, and one that ends
+//     inside a block is read as ending on the block before. A file of fewer
+//     than 32 bytes is a part of a header, stored and read as it is.
+//
+// So no block holds bytes of two frames, and the log is cut at any length of
+// 32 bytes or more by cutting the stored file at the next block. Cut below
+// 32 bytes, the stored file ends where SQLite says, and what stays of a
+// header is put back to the bytes SQLite wrote.
 //
 // A file SQLite opens as a super-journal is stored as it is.
 package xts // import "modernc.org/sqlite/vfs/xts"
