@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // The tests below run this test binary again as other processes on one
@@ -67,24 +69,37 @@ func TestChildProcess(t *testing.T) {
 		for i := range 200 {
 			mustExec(t, db, "insert into t(b) values(?)", fmt.Sprintf("%d from %d", i, os.Getpid()))
 		}
+	case "die with a log":
+		// Rows that are committed and only in the log, then a
+		// transaction of more pages than the cache holds, so that frames
+		// of it are in the log too when the process is killed.
+		if got := queryString(t, db, "pragma journal_mode=wal"); got != "wal" {
+			t.Fatalf("journal_mode=wal gives %q", got)
+		}
+
+		mustExec(t, db, "pragma wal_autocheckpoint=0")
+		mustExec(t, db, fmt.Sprintf(fill, 500)+"insert into t(b) select 'committed ' || ? || v from s", marker)
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := tx.Exec("update t set b = 'changed ' || b || hex(randomblob(100))"); err != nil {
+			t.Fatal(err)
+		}
+
+		fmt.Println("READY")
+		time.Sleep(time.Minute) // killed before that
 	default:
 		t.Fatalf("role %q", role)
 	}
 }
 
-// A writer is killed in the middle of a transaction that has already put
-// pages into the database file. The next process with the key rolls it back.
-func TestKilledWriter(t *testing.T) {
-	const key = 50
-	vfs := register(t, testKey(key))
-	dir := t.TempDir()
-	path := filepath.Join(dir, "a.db")
-	db := open(t, path, vfs, "")
-	mustExec(t, db, "create table t(a integer primary key, b text)")
-	mustExec(t, db, fmt.Sprintf(fill, 2000)+"insert into t(b) select ? || v from s", marker)
-	db.Close()
-
-	cmd := child(t, "die in a transaction", path, key)
+// started runs another process in a role and returns when it says that it
+// is ready.
+func started(t *testing.T, role, path string, key byte) *exec.Cmd {
+	t.Helper()
+	cmd := child(t, role, path, key)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +109,10 @@ func TestKilledWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Cleanup(func() {
+		cmd.Process.Kill()
+		cmd.Wait()
+	})
 	ready := make(chan bool, 1)
 	go func() {
 		sc := bufio.NewScanner(out)
@@ -111,13 +130,29 @@ func TestKilledWriter(t *testing.T) {
 	case ok := <-ready:
 		if !ok {
 			cmd.Wait()
-			t.Fatal("the writer ended before it was ready")
+			t.Fatal("the other process ended before it was ready")
 		}
 	case <-time.After(time.Minute):
 		cmd.Process.Kill()
-		t.Fatal("the writer did not get ready")
+		t.Fatal("the other process did not get ready")
 	}
 
+	return cmd
+}
+
+// A writer is killed in the middle of a transaction that has already put
+// pages into the database file. The next process with the key rolls it back.
+func TestKilledWriter(t *testing.T) {
+	const key = 50
+	vfs := register(t, testKey(key))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.db")
+	db := open(t, path, vfs, "")
+	mustExec(t, db, "create table t(a integer primary key, b text)")
+	mustExec(t, db, fmt.Sprintf(fill, 2000)+"insert into t(b) select ? || v from s", marker)
+	db.Close()
+
+	cmd := started(t, "die in a transaction", path, key)
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -178,4 +213,79 @@ func TestProcesses(t *testing.T) {
 	if got := queryString(t, db, "pragma integrity_check"); got != "ok" {
 		t.Fatalf("integrity_check: %s", got)
 	}
+}
+
+// Another process has the write-ahead log of a database open: this one
+// finds the database busy, with the key and without it, within the time it
+// is willing to wait, and changes nothing. Then the other process is killed
+// in the middle of a transaction: what it had committed is in the log, and
+// this process gets it from there, and nothing of the transaction.
+func TestWALProcesses(t *testing.T) {
+	const key = 52
+	vfs := register(t, testKey(key))
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.db")
+	db := open(t, path, vfs, "")
+	mustExec(t, db, "create table t(a integer primary key, b text)")
+	db.Close()
+
+	cmd := started(t, "die with a log", path, key)
+	before := filesOf(t, dir)
+	for what, name := range map[string]string{"with the key": vfs, "without the key": ""} {
+		other := openQuick(t, path, name)
+		for _, q := range []string{"select count(*) from t", "insert into t(b) values('x')", "pragma journal_mode=delete", "pragma wal_checkpoint(truncate)"} {
+			start := time.Now()
+			if _, err := other.Exec(q); codeOf(err) != sqlite3.SQLITE_BUSY {
+				t.Errorf("%s, %s: %v, want SQLITE_BUSY", what, q, err)
+			}
+
+			if d := time.Since(start); d > 5*time.Second {
+				t.Errorf("%s, %s: answered after %v", what, q, d)
+			}
+		}
+
+		other.Close()
+	}
+
+	sameFiles(t, "after this process had tried", before, filesOf(t, dir))
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd.Wait()
+	noMarker(t, dir)
+
+	// Without the key the log is of a version SQLite does not know.
+	before = filesOf(t, dir)
+	delete(before, "a.db-shm")
+	plain := openQuick(t, path, "")
+	for _, q := range []string{"select count(*) from t", "pragma wal_checkpoint(truncate)"} {
+		if _, err := plain.Exec(q); codeOf(err) != sqlite3.SQLITE_CANTOPEN {
+			t.Errorf("without the key, after the other process died, %s: %v, want SQLITE_CANTOPEN", q, err)
+		}
+	}
+
+	plain.Close()
+	after := filesOf(t, dir)
+	delete(after, "a.db-shm")
+	sameFiles(t, "after the process without the key", before, after)
+	db = open(t, path, vfs, "")
+	if got := queryString(t, db, "select count(*) || ' ' || count(*) filter (where b like 'committed %') || ' ' || (select journal_mode from pragma_journal_mode) from t"); got != "500 500 wal" {
+		t.Fatalf("after the recovery: %s", got)
+	}
+
+	if got := queryString(t, db, "pragma integrity_check"); got != "ok" {
+		t.Fatalf("integrity_check: %s", got)
+	}
+
+	mustExec(t, db, "insert into t(b) values('after')")
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if exists(path+"-wal") || exists(path+"-shm") {
+		t.Fatal("the log or the file of the wal-index is there after the last connection closed")
+	}
+
+	noMarker(t, dir)
 }
