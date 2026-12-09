@@ -195,6 +195,31 @@
 // runs on the same [modernc.org/libc.TLS], and SQLite's connection mutex
 // lets in any caller on the TLS that holds it.
 //
+// # Query parameters
+//
+// The arguments of a query bind to its parameters by the form of each
+// parameter:
+//
+//   - An anonymous ? takes the argument at the position SQLite numbers it:
+//     in "a = ? AND b = ?" the first and the second argument.
+//   - ?NNN takes the argument at position NNN, so "SELECT ?2, ?1" returns the
+//     second argument, then the first.
+//   - :AAAA, @AAAA and $AAAA take the argument passed as [sql.Named]("AAAA",
+//     v), whichever of the three prefixes the SQL uses. Positional arguments
+//     do not fill them.
+//   - $NNN, where NNN is a number written without leading zeros, takes the
+//     argument at position NNN, as ?NNN does, so that SQL written for
+//     PostgreSQL, such as "a = $1 AND b = $2", needs no sql.Named.
+//
+// The last form is this driver's own reading. To SQLite, $NNN is a named
+// parameter: it gets the number after the largest one already given out
+// when it first appears. Drivers that bind positional arguments by that
+// number return "one", "two" for "SELECT $2, $1" with the arguments "one"
+// and "two", where this driver returns "two", "one". The two readings agree
+// as long as $1, $2, ... first appear in that order and no number is
+// skipped. For SQL that binds the same way with every SQLite driver, write
+// ?NNN.
+//
 // # Debug and development versions
 //
 // The transpiled SQLite sources under lib/, and the sqlite-vec sources under
