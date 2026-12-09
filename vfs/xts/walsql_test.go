@@ -437,6 +437,9 @@ func TestWALProvisionalHeaders(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			// A subtest that fails must not keep the transaction, and with
+			// it the connection and its files, open.
+			defer tx.Rollback()
 			exec := func(q string, args ...any) {
 				t.Helper()
 				if _, err := tx.Exec(q, args...); err != nil {

@@ -386,6 +386,7 @@ func TestWALUses(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	defer tx.Rollback()
 	for _, q := range []string{"insert into main.t(b) values(?)", "insert into r.t(b) values(?)"} {
 		if _, err := tx.Exec(q, marker); err != nil {
 			t.Fatal(err)
