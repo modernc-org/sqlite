@@ -4972,3 +4972,37 @@ func TestScriptTail(t *testing.T) {
 		t.Errorf("after preparing a script: %v", err)
 	}
 }
+
+// https://github.com/modernc-org/sqlite/issues/23
+func TestScriptQueryReportsEarlierCommitError(t *testing.T) {
+	db, err := sql.Open(driverName, filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE parent (id INTEGER PRIMARY KEY);
+		CREATE TABLE child (pid REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO child VALUES (99) RETURNING pid; SELECT 1`,
+		`INSERT INTO child VALUES (99) RETURNING pid; SELECT 1 WHERE 0`,
+	} {
+		rows, err := db.Query(q)
+		if err == nil {
+			for rows.Next() {
+			}
+			err = errors.Join(rows.Err(), rows.Close())
+		}
+		if e := (*Error)(nil); !errors.As(err, &e) || e.Code() != sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
+			t.Errorf("%s: err = %v, want the deferred foreign key failure", q, err)
+		}
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM child`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("%s: %d rows saved, want 0", q, n)
+		}
+	}
+}

@@ -435,6 +435,16 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 	}
 
 	// FALLBACK PATH: Multi-statement script
+	// closePrev closes the rows of an earlier statement, whose close may be
+	// where an autocommit write such as INSERT ... RETURNING commits.
+	closePrev := func() error {
+		if r == nil {
+			return nil
+		}
+		err := r.Close()
+		r = nil
+		return err
+	}
 	psql := s.psql
 	for !s.c.blank(s.rest(psql)) && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
@@ -470,8 +480,8 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 			switch rc & 0xff {
 			case sqlite3.SQLITE_ROW:
-				if r != nil {
-					r.Close()
+				if err := closePrev(); err != nil {
+					return err
 				}
 				if r, err = newRows(ctx, s.c, pstmt, &allocs, false); err != nil {
 					return err
@@ -493,8 +503,8 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 			}
 
 			if *(*byte)(unsafe.Pointer(psql)) == 0 {
-				if r != nil {
-					r.Close()
+				if err := closePrev(); err != nil {
+					return err
 				}
 				if r, err = newRows(ctx, s.c, pstmt, &allocs, true); err != nil {
 					return err
