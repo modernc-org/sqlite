@@ -3,6 +3,7 @@
 Entries for v1.38.1 through v1.44.1 and for v1.49.1 were added on 2026-09-05, reconstructed from the git history and the merge requests they cite; they were missing at release time.
 
  - 2026-12-02 v1.64.1:
+     - `vfs/xts`: **a database can be in WAL mode**, on a VFS with shared memory, **one process at a time**. The write-ahead log is encrypted like the database, and SQLite's index of it stays in the memory of the process; the package documentation has the format and the limits. Updates [GitLab issue #138](https://gitlab.com/cznic/sqlite/-/issues/138). See [GitLab merge request #154](https://gitlab.com/cznic/sqlite/-/merge_requests/154), thanks Ian Chechin!
      - Reading a TEXT or BLOB value copies it once, into memory that is not zeroed first, so scanning large values takes 1-3% less time. See [GitLab merge request #153](https://gitlab.com/cznic/sqlite/-/merge_requests/153).
      - Document in the `vec` package documentation how to pass a vector as a float32 BLOB in the machine's native byte order, and how to give `k` in a KNN query that joins another table, where LIMIT does not reach vec0. Documentation only. See [GitHub pull request #20](https://github.com/modernc-org/sqlite/pull/20), thanks Haoyu Xi (@ROM4n2)!
 

@@ -41,7 +41,7 @@ func snapshot(t testing.TB, dir string) map[string][]byte {
 
 	m := map[string][]byte{}
 	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := readFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Error(err)
 			return nil

@@ -100,7 +100,7 @@ func filesOf(t testing.TB, dir string) map[string][32]byte {
 
 	m := map[string][32]byte{}
 	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := readFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func noMarker(t testing.TB, dir string) {
 	}
 
 	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := readFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -277,10 +277,10 @@ func TestJournalModes(t *testing.T) {
 	}
 }
 
-// No write-ahead log: the pragma is answered with an error and the database
-// goes on as it was.
+// On a base without shared memory there is no write-ahead log: the pragma is
+// answered with an error and the database goes on as it was.
 func TestWALRefused(t *testing.T) {
-	vfs := register(t, testKey(3))
+	vfs := registerOver(t, newHookVFS(t).name, testKey(3))
 	for _, q := range []string{"", "_pragma=locking_mode(exclusive)"} {
 		for _, stmt := range []string{
 			"pragma journal_mode=wal", "pragma journal_mode=WAL", "pragma journal_mode='wa'",
@@ -293,7 +293,7 @@ func TestWALRefused(t *testing.T) {
 				mustExec(t, db, "create table t(a); insert into t values(1)")
 				var mode string
 				err := db.QueryRow(stmt).Scan(&mode)
-				if err == nil || !strings.Contains(err.Error(), "no write-ahead log") {
+				if err == nil || !strings.Contains(err.Error(), "write-ahead log only on a VFS with shared memory") {
 					t.Fatalf("%s: mode %q, error %v", stmt, mode, err)
 				}
 
@@ -449,6 +449,7 @@ func TestRegisterErrors(t *testing.T) {
 	}
 
 	db := open(t, filepath.Join(t.TempDir(), "a.db"), name, "")
+	mustExec(t, db, "pragma journal_mode=wal")
 	mustExec(t, db, "create table t(a)")
 	if err := closer.Close(); !errors.Is(err, ErrInUse) {
 		t.Errorf("Close with a database open: %v", err)
@@ -457,6 +458,12 @@ func TestRegisterErrors(t *testing.T) {
 	db.Close()
 	if err := closer.Close(); err != nil {
 		t.Errorf("Close: %v", err)
+	}
+
+	// A closed registration stays where SQLite may still find it, and
+	// keeps nothing of the key.
+	if r := closer.(*registration); r.db != nil || r.journal != nil || r.length != nil || r.wal != nil || r.check != nil || r.nodes != nil || r.dbs != nil {
+		t.Error("the closed registration still has a cipher, or what it knew of open files")
 	}
 
 	if err := closer.Close(); err != nil {
@@ -525,8 +532,35 @@ func TestFileMethods(t *testing.T) {
 
 	defer f.close()
 
-	if f.m().FiVersion != 1 || f.m().FxShmMap != 0 || f.m().FxFetch != 0 {
-		t.Fatalf("the methods are version %d, with shared memory or mapping", f.m().FiVersion)
+	// A database on a base with shared memory has the methods of shared
+	// memory, for the write-ahead log, and none for mapping; on a base
+	// without it, and for every other file, the methods are version 1.
+	if f.m().FiVersion != 2 || f.m().FxShmMap == 0 || f.m().FxShmLock == 0 || f.m().FxShmBarrier == 0 || f.m().FxShmUnmap == 0 {
+		t.Fatalf("the methods of a database are version %d, or without shared memory", f.m().FiVersion)
+	}
+
+	over := registerOver(t, newHookVFS(t).name, testKey(9))
+	for what, o := range map[string]struct {
+		vfs, name string
+		flags     int32
+	}{
+		"a database on a base without shared memory": {over, filepath.Join(dir, "b.db"), rawDB},
+		"a journal": {vfs, path + "-journal", sqlite3.SQLITE_OPEN_READWRITE | sqlite3.SQLITE_OPEN_CREATE | sqlite3.SQLITE_OPEN_MAIN_JOURNAL},
+	} {
+		g, rc := rawOpen(t, o.vfs, o.name, o.flags)
+		if rc != sqlite3.SQLITE_OK {
+			t.Fatalf("%s: open: %d", what, rc)
+		}
+
+		if g.m().FiVersion != 1 || g.m().FxShmMap != 0 {
+			t.Fatalf("the methods of %s are version %d, or with shared memory", what, g.m().FiVersion)
+		}
+
+		g.close()
+	}
+
+	if f.m().FxFetch != 0 || f.m().FxUnfetch != 0 {
+		t.Fatal("the methods of a database have mapping")
 	}
 
 	if dc := f.characteristics(); dc&^keptCharacteristics != 0 {
@@ -567,16 +601,40 @@ func TestFileMethods(t *testing.T) {
 		t.Fatalf("stored: %d bytes, %v", len(stored), err)
 	}
 
-	// A header that says WAL is not stored.
+	// A header that says WAL is stored where there can be a write-ahead
+	// log, and is not stored on a base without shared memory.
 	wal := bytes.Clone(page[:512])
 	wal[18], wal[19] = 2, 2
-	if rc := f.write(wal, 0); rc != sqlite3.SQLITE_IOERR_WRITE {
+	if rc := f.write(wal, 0); rc != sqlite3.SQLITE_OK {
 		t.Fatalf("write of a WAL header: %d", rc)
 	}
 
-	if b, rc := f.read(512, 0); rc != sqlite3.SQLITE_OK || !bytes.Equal(b, page[:512]) {
+	if b, rc := f.read(512, 0); rc != sqlite3.SQLITE_OK || !bytes.Equal(b, wal) {
+		t.Fatalf("after the write of a WAL header: %d", rc)
+	}
+
+	if rc := f.write(page[:512], 0); rc != sqlite3.SQLITE_OK {
+		t.Fatalf("write of the header as it was: %d", rc)
+	}
+
+	g, rc := rawOpen(t, over, filepath.Join(dir, "c.db"), rawDB)
+	if rc != sqlite3.SQLITE_OK {
+		t.Fatalf("open on a base without shared memory: %d", rc)
+	}
+
+	if rc := g.write(page[:512], 0); rc != sqlite3.SQLITE_OK {
+		t.Fatalf("write on a base without shared memory: %d", rc)
+	}
+
+	if rc := g.write(wal, 0); rc != sqlite3.SQLITE_IOERR_WRITE {
+		t.Fatalf("write of a WAL header on a base without shared memory: %d", rc)
+	}
+
+	if b, rc := g.read(512, 0); rc != sqlite3.SQLITE_OK || !bytes.Equal(b, page[:512]) {
 		t.Fatalf("after the refused write: %d", rc)
 	}
+
+	g.close()
 
 	// The name of the VFS, as SQLite's shims give it: theirs before the
 	// name of what is under them.
@@ -594,10 +652,11 @@ func TestFileMethods(t *testing.T) {
 
 	sqlite3.Xsqlite3_free(f.tls, zName)
 
-	// The kinds of file the VFS does not open.
+	// What the VFS does not open: a write-ahead log of a database that is
+	// not there, and a file of no kind.
 	for what, flags := range map[string]int32{
-		"a WAL":                 rawWAL,
-		"a file without a kind": rawRW,
+		"a WAL without a database": rawWAL,
+		"a file without a kind":    rawRW,
 	} {
 		if _, rc := rawOpen(t, vfs, filepath.Join(dir, "x"), flags); rc != sqlite3.SQLITE_CANTOPEN {
 			t.Errorf("%s: open: %d", what, rc)
