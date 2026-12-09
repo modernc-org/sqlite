@@ -200,6 +200,12 @@
 // What [Register] writes is fixed: a later format will be asked for in
 // another way, and files written now stay readable.
 //
+// The write-ahead log came after the rest. v1.64.0 of the module, the first
+// with the package, has none: it fails a database that is in WAL mode with
+// SQLITE_CANTOPEN, as this version does on a VFS without shared memory.
+// Switch a database to a rollback mode before a program goes back to that
+// version.
+//
 // The cipher is XTS-AES-256 as in IEEE Std 1619, without ciphertext
 // stealing: only whole 16-byte blocks are encrypted. A data unit is 4096
 // bytes. The tweak of a data unit is its number as a 64-bit little-endian
