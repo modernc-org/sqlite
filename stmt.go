@@ -7,6 +7,7 @@ package sqlite // import "modernc.org/sqlite"
 import (
 	"context"
 	"database/sql/driver"
+	"strings"
 	"sync/atomic"
 	"unsafe"
 
@@ -17,6 +18,7 @@ import (
 type stmt struct {
 	c     *conn
 	psql  uintptr
+	sql   string  // The text at psql as SQLite sees it, up to the first NUL
 	pstmt uintptr // The cached SQLite statement handle
 
 	// bindBuf is reused by exec for the bindings of s.pstmt it must free
@@ -27,6 +29,16 @@ type stmt struct {
 // isDone reports whether the watcher of a call's context saw it end.
 func isDone(done *int32) bool { return done != nil && atomic.LoadInt32(done) != 0 }
 
+// blank reports whether the script text rest holds no statement, lexically as
+// singleStatement decides it, with comments as the connection allows them:
+// preparing rest would compile its next statement before the earlier ones run.
+func (c *conn) blank(rest string) bool {
+	return blankSQL(rest, (*sqlite3.Tsqlite3)(unsafe.Pointer(c.db)).Fflags&sqlite3.SQLITE_Comments != 0)
+}
+
+// rest returns the text of s from psql, a position in s.psql, on.
+func (s *stmt) rest(psql uintptr) string { return s.sql[psql-s.psql:] }
+
 // newStmt prepares sql with the sqlite3_prepare_v3 flags prepFlags. A script's
 // statements, prepared again one at a time as it runs, are prepared without
 // them.
@@ -35,7 +47,10 @@ func newStmt(c *conn, sql string, prepFlags uint32) (*stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &stmt{c: c, psql: p}
+	if i := strings.IndexByte(sql, 0); i >= 0 {
+		sql = sql[:i]
+	}
+	s := &stmt{c: c, psql: p, sql: sql}
 
 	// Attempt to prepare the statement immediately
 	// We make a copy of the pointer because prepareV3 advances it
@@ -46,16 +61,15 @@ func newStmt(c *conn, sql string, prepFlags uint32) (*stmt, error) {
 		return nil, err
 	}
 
-	// Check if there is trailing SQL (indicating a script/multi-statement)
-	// If *psql (the tail) is 0, we consumed the whole string.
-	hasTail := *(*byte)(unsafe.Pointer(psql)) != 0
-	if pstmt != 0 && !hasTail {
+	// A tail of only whitespace, semicolons and comments the connection
+	// allows, as in "INSERT ...;\n", leaves a single statement.
+	if pstmt != 0 && c.blank(s.rest(psql)) {
 		// Optimization: Single statement. Cache it.
 		s.pstmt = pstmt
 		return s, nil
 	}
 
-	// It is either a script (hasTail) or a comment-only string (pstmt==0).
+	// It is either a script or text with no statement (pstmt==0).
 	// For scripts: Finalize now. We will re-parse iteratively in Exec/Query
 	// to handle the multiple statements correctly using the existing loop logic.
 	if pstmt != 0 {
@@ -115,7 +129,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
-	var unrun bool  // A script stopped by ctx before its end.
+	var unrun bool  // A script stopped by ctx with a statement left to run.
 	if ctx != nil {
 		if ctxDone := ctx.Done(); ctxDone != nil {
 			select {
@@ -215,7 +229,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	// FALLBACK PATH: Multi-statement script
 	psql := s.psql
-	for *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done) {
+	for !s.c.blank(s.rest(psql)) && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			return nil, err
 		}
@@ -284,7 +298,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			return nil, err
 		}
 	}
-	unrun = *(*byte)(unsafe.Pointer(psql)) != 0
+	unrun = !s.c.blank(s.rest(psql))
 	return r, err
 }
 
@@ -317,7 +331,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
-	var unrun bool  // A script stopped by ctx before its end.
+	var unrun bool  // A script stopped by ctx with a statement left to run.
 	if ctx != nil {
 		if ctxDone := ctx.Done(); ctxDone != nil {
 			select {
@@ -422,7 +436,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 	// FALLBACK PATH: Multi-statement script
 	psql := s.psql
-	for *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done) {
+	for !s.c.blank(s.rest(psql)) && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			if r != nil {
 				r.Close()
@@ -506,7 +520,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 			return nil, err
 		}
 	}
-	unrun = *(*byte)(unsafe.Pointer(psql)) != 0
+	unrun = !s.c.blank(s.rest(psql))
 	return r, err
 }
 

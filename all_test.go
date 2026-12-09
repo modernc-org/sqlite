@@ -4607,11 +4607,21 @@ func TestLateCancelReportsOutcome(t *testing.T) {
 		wantRows     int
 	}{
 		{"exec", false, `INSERT INTO t (x) VALUES (cancel_now())`, false, 1},
+		{"exec, newline after", false, "INSERT INTO t (x) VALUES (cancel_now());\n", false, 1},
+		{"exec, space after", false, "INSERT INTO t (x) VALUES (cancel_now()); ", false, 1},
+		{"exec, comment after", false, "INSERT INTO t (x) VALUES (cancel_now()); -- done\n", false, 1},
+		{"exec, empty statements after", false, "INSERT INTO t (x) VALUES (cancel_now()); ; -- done\n;", false, 1},
+		{"exec, block comment after", false, "INSERT INTO t (x) VALUES (cancel_now()); /* done */", false, 1},
+		{"query RETURNING, newline after", true, "INSERT INTO t (x) VALUES (1) RETURNING cancel_now();\n", false, 1},
 		{"query read", true, `SELECT cancel_now()`, true, 0},
+		{"query read, newline after", true, "SELECT cancel_now();\n", true, 0},
 		{"query RETURNING", true, `INSERT INTO t (x) VALUES (1) RETURNING cancel_now()`, false, 1},
 		// The interrupt ends the drain, which rolls the statement back.
 		{"exec RETURNING", false, `INSERT INTO t (x) VALUES (1) RETURNING cancel_now()`, true, 0},
 		{"script, last statement", false, `INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now())`, false, 2},
+		{"script, last statement, newline after", false, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now());\n", false, 2},
+		{"script, last statement, comment after", false, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now()); -- done\n", false, 2},
+		{"query script, last statement, newline after", true, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (2) RETURNING cancel_now();\n", false, 2},
 		{"script, first statement", false, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
 		{"query script, first statement", true, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
 		{"query script ending in a read", true, `INSERT INTO t (x) VALUES (1); SELECT cancel_now(), x FROM t`, false, 1},
@@ -4886,4 +4896,79 @@ func TestInMemoryDBSurvivesContextCancel(t *testing.T) {
 			return nil
 		})
 	})
+}
+
+// See conn.blank.
+func TestScriptTail(t *testing.T) {
+	db, err := sql.Open(driverName, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`CREATE TABLE t (x)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		comments bool // SQLITE_DBCONFIG_ENABLE_COMMENTS
+		sql      string
+		wantErr  bool
+		wantRows int
+	}{
+		{"pragma after", true, `INSERT INTO t VALUES (1); PRAGMA query_only = ON`, false, 1},
+		{"table the first statement creates", true, `CREATE TABLE u (x); INSERT INTO u VALUES (1); DROP TABLE u; INSERT INTO t VALUES (1)`, false, 1},
+		{"syntax error after", true, `INSERT INTO t VALUES (1); garbage`, true, 1},
+		{"comment after, comments off", false, `INSERT INTO t VALUES (1); -- done`, true, 1},
+		{"statement after a line comment", true, "INSERT INTO t VALUES (1); -- note\nINSERT INTO t VALUES (1)", false, 2},
+		{"statement after a block comment", true, `INSERT INTO t VALUES (1); /* note */ INSERT INTO t VALUES (1)`, false, 2},
+		{"text after a NUL", true, "INSERT INTO t VALUES (1);\x00INSERT INTO t VALUES (1)", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := db.Exec(`PRAGMA query_only = OFF; DELETE FROM t`); err != nil {
+				t.Fatal(err)
+			}
+			sc, err := db.Conn(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sc.Close()
+			setComments := func(on bool) {
+				if err := sc.Raw(func(dc any) error {
+					if rc := dc.(*conn).dbConfigBool(sqlite3.SQLITE_DBCONFIG_ENABLE_COMMENTS, on); rc != sqlite3.SQLITE_OK {
+						return fmt.Errorf("rc %d", rc)
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setComments(tc.comments)
+			defer setComments(true)
+			_, err = sc.ExecContext(context.Background(), tc.sql)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("err = %v, want error %v", err, tc.wantErr)
+			}
+			var n int
+			if err := sc.QueryRowContext(context.Background(), `SELECT count(*) FROM t`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != tc.wantRows {
+				t.Errorf("rows = %d, want %d", n, tc.wantRows)
+			}
+		})
+	}
+
+	// Preparing a script runs none of it.
+	if _, err := db.Exec(`PRAGMA query_only = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := db.Prepare(`SELECT 1; PRAGMA query_only = ON`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := db.Exec(`INSERT INTO t VALUES (2)`); err != nil {
+		t.Errorf("after preparing a script: %v", err)
+	}
 }
