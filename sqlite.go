@@ -71,11 +71,12 @@ var parseTimeFormats = []string{
 	"2006-01-02",
 }
 
-// cancellationFlags maps a connection handle to its conn's canceled flag, which
-// canceledProgress reads. A connection stores its entry on its first call with
-// a context and Close removes it, so the map is not written per call and the
-// lookups of concurrent connections do not contend.
-var cancellationFlags sync.Map // uintptr -> *atomic.Int32
+// cancellationFlags maps a connection handle to its conn, whose canceled flag
+// and stepping statement canceledProgress reads. A connection stores its
+// entry on its first call with a context and Close removes it, so the map is
+// not written per call and the lookups of concurrent connections do not
+// contend.
+var cancellationFlags sync.Map // uintptr -> *conn
 
 // interruptOnDone sets up a goroutine to interrupt the provided db when the
 // context is canceled, and returns a function the caller must defer so that
@@ -93,7 +94,7 @@ func interruptOnDone(
 	// Check every 1000 VM steps; shorter statements may still finish after a
 	// lost interrupt. The driver owns the connection's only progress-handler slot.
 	if !c.canceledRegistered {
-		cancellationFlags.Store(c.db, &c.canceled)
+		cancellationFlags.Store(c.db, c)
 		c.canceledRegistered = true
 	}
 	c.canceled.Store(0)
@@ -146,11 +147,21 @@ func interruptOnDone(
 	}
 }
 
-func canceledProgress(_ *libc.TLS, db uintptr) int32 {
-	if flag, ok := cancellationFlags.Load(db); ok {
-		return flag.(*atomic.Int32).Load()
+func canceledProgress(tls *libc.TLS, db uintptr) int32 {
+	v, ok := cancellationFlags.Load(db)
+	if !ok {
+		return 0
 	}
-	return 0
+	c := v.(*conn)
+	if c.canceled.Load() == 0 {
+		return 0
+	}
+	// SQLite calls this once more on its way out of a statement that has
+	// halted, its write committed, and an interrupt there would report it failed.
+	if c.stepping != 0 && sqlite3.Xsqlite3_stmt_busy(tls, c.stepping) == 0 {
+		return 0
+	}
+	return 1
 }
 
 func getVFSName(query string) (r string, err error) {

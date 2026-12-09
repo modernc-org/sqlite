@@ -4719,6 +4719,23 @@ func TestLateCancelReportsOutcome(t *testing.T) {
 		if err != nil || rows != 1 {
 			t.Errorf("COMMIT: err = %v, rows = %d, want nil, 1", err, rows)
 		}
+		// A reused statement's VM step count adds up across runs; once it
+		// crosses the progress handler's interval, SQLite calls the handler
+		// again after the commit.
+		st, err := c.PrepareContext(context.Background(), `INSERT INTO t (x) VALUES (1)`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		for i := range 300 {
+			rows, err := run("", func(ctx context.Context, _ any) error {
+				_, err := st.(driver.StmtExecContext).ExecContext(ctx, nil)
+				return err
+			})
+			if err != nil || rows != 1 {
+				t.Fatalf("reused statement, run %d: err = %v, rows = %d, want nil, 1", i, err, rows)
+			}
+		}
 	})
 }
 
