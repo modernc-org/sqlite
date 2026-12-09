@@ -502,7 +502,14 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 				return s.c.errstr(int32(rc))
 			}
 
-			if *(*byte)(unsafe.Pointer(psql)) == 0 {
+			// By default a statement is the last only when no text follows
+			// it, since callers rely on that; _script_last_result lets blank
+			// text follow it too.
+			last := *(*byte)(unsafe.Pointer(psql)) == 0
+			if s.c.scriptLastResult {
+				last = s.c.blank(s.rest(psql))
+			}
+			if last {
 				if err := closePrev(); err != nil {
 					return err
 				}

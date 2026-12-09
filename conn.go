@@ -73,6 +73,10 @@ type conn struct {
 	// unaffected. See #230.
 	errorRcMode bool
 
+	// scriptLastResult is the _script_last_result DSN parameter, see
+	// Driver.Open.
+	scriptLastResult bool
+
 	// stmts are the statements prepareV3 made and finalize has not
 	// finalized yet, for Close, the newest last. Only the driver's own: a
 	// virtual table such as FTS5 keeps statements of its own on the handle
@@ -116,7 +120,11 @@ func newConn(dsn string) (*conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &conn{tls: libc.NewTLS(), errorRcMode: errorRcMode}
+	scriptLastResult, err := getScriptLastResult(query)
+	if err != nil {
+		return nil, err
+	}
+	c := &conn{tls: libc.NewTLS(), errorRcMode: errorRcMode, scriptLastResult: scriptLastResult}
 	// The withOpenGate wrapper marks the page-cache opened flag and holds
 	// pcacheState.openGate.RLock for the duration of sqlite3_open_v2, so
 	// any concurrent RegisterPageCache blocks until this Open

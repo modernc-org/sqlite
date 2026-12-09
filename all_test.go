@@ -24,6 +24,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -5004,5 +5005,72 @@ func TestScriptQueryReportsEarlierCommitError(t *testing.T) {
 		if n != 0 {
 			t.Errorf("%s: %d rows saved, want 0", q, n)
 		}
+	}
+}
+
+// A script run through Query returns the result of its last statement: its
+// rows, or an empty result with its columns. Without _script_last_result, text
+// after the last statement's semicolon hides a last statement that returns no
+// row, and an earlier statement's result comes back.
+func TestScriptQueryReturnsLastStatement(t *testing.T) {
+	type result struct {
+		cols []string
+		rows []int64
+	}
+	for _, tc := range []struct {
+		sql      string
+		last     result // with _script_last_result, or with no tail
+		released result // without it, after a tail that hides the last statement
+	}{
+		{`INSERT INTO t VALUES (7) RETURNING x; UPDATE t SET x = x`, result{[]string{}, nil}, result{[]string{"x"}, []int64{7}}},
+		{`UPDATE t SET x = x; SELECT x AS y FROM t WHERE 0`, result{[]string{"y"}, nil}, result{[]string{}, nil}},
+		{`SELECT 1 AS a; SELECT 2 AS b WHERE 0`, result{[]string{"b"}, nil}, result{[]string{"a"}, []int64{1}}},
+		{`SELECT 1 AS a; SELECT 2 AS b`, result{[]string{"b"}, []int64{2}}, result{[]string{"b"}, []int64{2}}},
+	} {
+		for _, dsn := range []string{":memory:", ":memory:?_script_last_result=0", ":memory:?_script_last_result=1"} {
+			opt := strings.HasSuffix(dsn, "=1")
+			db, err := sql.Open(driverName, dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			db.SetMaxOpenConns(1)
+			for _, tail := range []string{"", ";", ";\n", "; -- done\n", "; /* done */ ;;"} {
+				if _, err := db.Exec(`DROP TABLE IF EXISTS t; CREATE TABLE t (x)`); err != nil {
+					t.Fatal(err)
+				}
+				q := tc.sql + tail
+				rows, err := db.Query(q)
+				if err != nil {
+					t.Fatalf("%q: %v", q, err)
+				}
+				cols, err := rows.Columns()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got []int64
+				for rows.Next() {
+					var v int64
+					if err := rows.Scan(&v); err != nil {
+						t.Fatal(err)
+					}
+					got = append(got, v)
+				}
+				if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+					t.Fatalf("%q: %v", q, err)
+				}
+				want := tc.last
+				if !opt && tail != "" && tail != ";" {
+					want = tc.released
+				}
+				if !slices.Equal(cols, want.cols) || !slices.Equal(got, want.rows) {
+					t.Errorf("%s, %q: columns %q, rows %v, want %q, %v", dsn, q, cols, got, want.cols, want.rows)
+				}
+			}
+			db.Close()
+		}
+	}
+
+	if _, err := newConn(":memory:?_script_last_result=maybe"); err == nil || !strings.Contains(err.Error(), "_script_last_result") {
+		t.Errorf("invalid _script_last_result: err = %v", err)
 	}
 }
