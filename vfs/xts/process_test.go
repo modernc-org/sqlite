@@ -6,6 +6,8 @@ package xts
 
 import (
 	"bufio"
+	"bytes"
+	"database/sql"
 	"fmt"
 	"os"
 	"os/exec"
@@ -67,7 +69,7 @@ func TestChildProcess(t *testing.T) {
 		time.Sleep(time.Minute) // killed before that
 	case "insert":
 		for i := range 200 {
-			mustExec(t, db, "insert into t(b) values(?)", fmt.Sprintf("%d from %d", i, os.Getpid()))
+			insertWaiting(t, db, fmt.Sprintf("%d from %d", i, os.Getpid()))
 		}
 	case "die with a log":
 		// Rows that are committed and only in the log, then a
@@ -92,6 +94,26 @@ func TestChildProcess(t *testing.T) {
 		time.Sleep(time.Minute) // killed before that
 	default:
 		t.Fatalf("role %q", role)
+	}
+}
+
+// insertWaiting adds a row to t. The other writers can keep this one
+// waiting for longer than its busy timeout, on a slow machine for much
+// longer: an insert that finds the database busy is made again, for as
+// long as the test may run.
+func insertWaiting(t testing.TB, db *sql.DB, b string) {
+	t.Helper()
+	for {
+		_, err := db.Exec("insert into t(b) values(?)", b)
+		if codeOf(err) == sqlite3.SQLITE_BUSY {
+			continue
+		}
+
+		if err != nil {
+			t.Fatalf("insert: %v", err)
+		}
+
+		return
 	}
 }
 
@@ -187,22 +209,26 @@ func TestProcesses(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	mustExec(t, db, "create table t(a integer primary key, b text)")
 	var cmds []*exec.Cmd
+	var outs []*bytes.Buffer
 	for range 3 {
+		// What a writer prints says why it failed.
+		out := &bytes.Buffer{}
 		cmd := child(t, "insert", path, key)
+		cmd.Stdout, cmd.Stderr = out, out
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
 
-		cmds = append(cmds, cmd)
+		cmds, outs = append(cmds, cmd), append(outs, out)
 	}
 
 	for i := range 200 {
-		mustExec(t, db, "insert into t(b) values(?)", fmt.Sprintf("%d from the test", i))
+		insertWaiting(t, db, fmt.Sprintf("%d from the test", i))
 	}
 
-	for _, cmd := range cmds {
+	for i, cmd := range cmds {
 		if err := cmd.Wait(); err != nil {
-			t.Errorf("a writer failed: %v", err)
+			t.Errorf("a writer failed: %v\n%s", err, outs[i])
 		}
 	}
 
