@@ -29,7 +29,7 @@ func copyDir(t testing.TB, src string) string {
 	}
 
 	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(src, e.Name()))
+		b, err := readFile(filepath.Join(src, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +131,7 @@ func noFrameData(t testing.TB, path string, key []byte) {
 // bytes.
 func zeros(t testing.TB, path string) bool {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := readFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -100,7 +100,7 @@ func filesOf(t testing.TB, dir string) map[string][32]byte {
 
 	m := map[string][32]byte{}
 	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := readFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,7 +137,7 @@ func noMarker(t testing.TB, dir string) {
 	}
 
 	for _, e := range ents {
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := readFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatal(err)
 		}
