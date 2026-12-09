@@ -40,6 +40,10 @@ type conn struct {
 	canceled           atomic.Int32
 	canceledRegistered bool
 
+	// stepping is the statement conn.step is running, or 0; canceledProgress
+	// does not interrupt it once it has halted.
+	stepping uintptr
+
 	// waitingForLock is set while retry waits for a shared-cache lock, so
 	// that tests can see the wait.
 	waitingForLock atomic.Bool
@@ -459,6 +463,9 @@ func (c *conn) changes() (int, error) {
 //
 //	int sqlite3_step(sqlite3_stmt*);
 func (c *conn) step(pstmt uintptr) (int, error) {
+	prev := c.stepping
+	c.stepping = pstmt
+	defer func() { c.stepping = prev }()
 	for {
 		switch rc := sqlite3.Xsqlite3_step(c.tls, pstmt); rc {
 		case sqliteLockedSharedcache:

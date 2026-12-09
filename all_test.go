@@ -4532,6 +4532,223 @@ func TestExecReturningCancelDuringDrain(t *testing.T) {
 	}
 }
 
+// A context that ends once SQLite can no longer stop a statement must not turn
+// its outcome into ctx.Err(): a write that committed reports success, and one
+// that reports ctx.Err() left nothing behind, unless a script stopped part way.
+func TestLateCancelReportsOutcome(t *testing.T) {
+	var (
+		c        *conn
+		cancel   context.CancelFunc // set until a run's context is ended
+		inCommit bool               // the commit hook ends it, not cancel_now
+	)
+	// lateCancel ends the run's context and waits for the watcher goroutine to
+	// interrupt db, so the statement then runs on with done set.
+	lateCancel := func(tls *libc.TLS, db uintptr) {
+		if cancel == nil {
+			return
+		}
+		cancel()
+		cancel = nil
+		for sqlite3.Xsqlite3_is_interrupted(tls, db) == 0 {
+			runtime.Gosched()
+		}
+	}
+	d := &Driver{}
+	if err := d.RegisterScalarFunction("cancel_now", 0, func(fc *FunctionContext, _ []driver.Value) (driver.Value, error) {
+		lateCancel(fc.tls, sqlite3.Xsqlite3_context_db_handle(fc.tls, fc.ctx))
+		return int64(0), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	db := openOn(t, d)
+	if _, err := db.Exec(`CREATE TABLE t (id INTEGER PRIMARY KEY, x)`); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+	if err := sc.Raw(func(dc any) error {
+		c = dc.(*conn)
+		c.RegisterCommitHook(func() int32 {
+			if inCommit {
+				lateCancel(c.tls, c.db)
+			}
+			return 0
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// run calls f on the driver directly, since database/sql closes the Rows
+	// of a context that has ended, and counts the rows left.
+	run := func(setup string, f func(ctx context.Context, dc any) error) (rows int, err error) {
+		bg := context.Background()
+		if _, err := sc.ExecContext(bg, `DELETE FROM t; `+setup); err != nil {
+			t.Fatal(err)
+		}
+		ctx, end := context.WithCancel(bg)
+		defer end()
+		cancel = end
+		err = sc.Raw(func(dc any) error { return f(ctx, dc) })
+		cancel = nil
+		if err := sc.QueryRowContext(bg, `SELECT count(*) FROM t`).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows, err
+	}
+
+	for _, tc := range []struct {
+		name         string
+		query        bool // through QueryContext rather than ExecContext
+		sql          string
+		wantCanceled bool
+		wantRows     int
+	}{
+		{"exec", false, `INSERT INTO t (x) VALUES (cancel_now())`, false, 1},
+		{"exec, newline after", false, "INSERT INTO t (x) VALUES (cancel_now());\n", false, 1},
+		{"exec, space after", false, "INSERT INTO t (x) VALUES (cancel_now()); ", false, 1},
+		{"exec, comment after", false, "INSERT INTO t (x) VALUES (cancel_now()); -- done\n", false, 1},
+		{"exec, empty statements after", false, "INSERT INTO t (x) VALUES (cancel_now()); ; -- done\n;", false, 1},
+		{"exec, block comment after", false, "INSERT INTO t (x) VALUES (cancel_now()); /* done */", false, 1},
+		{"query RETURNING, newline after", true, "INSERT INTO t (x) VALUES (1) RETURNING cancel_now();\n", false, 1},
+		{"query read", true, `SELECT cancel_now()`, true, 0},
+		{"query read, newline after", true, "SELECT cancel_now();\n", true, 0},
+		{"query RETURNING", true, `INSERT INTO t (x) VALUES (1) RETURNING cancel_now()`, false, 1},
+		// The interrupt ends the drain, which rolls the statement back.
+		{"exec RETURNING", false, `INSERT INTO t (x) VALUES (1) RETURNING cancel_now()`, true, 0},
+		{"script, last statement", false, `INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now())`, false, 2},
+		{"script, last statement, newline after", false, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now());\n", false, 2},
+		{"script, last statement, comment after", false, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now()); -- done\n", false, 2},
+		{"query script, last statement, newline after", true, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (2) RETURNING cancel_now();\n", false, 2},
+		{"script, first statement", false, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
+		{"query script, first statement", true, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
+		{"query script ending in a read", true, `INSERT INTO t (x) VALUES (1); SELECT cancel_now(), x FROM t`, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := run("", func(ctx context.Context, dc any) error {
+				if !tc.query {
+					_, err := dc.(driver.ExecerContext).ExecContext(ctx, tc.sql, nil)
+					return err
+				}
+				r, err := dc.(driver.QueryerContext).QueryContext(ctx, tc.sql, nil)
+				if err != nil {
+					return err
+				}
+				defer r.Close()
+				// The rows read to the end and another statement run beside
+				// them, neither hit by the interrupt.
+				dest := make([]driver.Value, len(r.Columns()))
+				for err = r.Next(dest); err == nil; err = r.Next(dest) {
+				}
+				if err != io.EOF {
+					return err
+				}
+				_, err = dc.(driver.ExecerContext).ExecContext(context.Background(), `UPDATE t SET x = x`, nil)
+				return err
+			})
+			if got := errors.Is(err, context.Canceled); got != tc.wantCanceled || (err != nil && !got) {
+				t.Errorf("err = %v, want canceled %v", err, tc.wantCanceled)
+			}
+			if rows != tc.wantRows {
+				t.Errorf("rows = %d, want %d", rows, tc.wantRows)
+			}
+		})
+	}
+
+	// A late cancel's interrupt does not outlive its call to fail rows still
+	// open beside it.
+	t.Run("rows open beside", func(t *testing.T) {
+		rows, err := run(`INSERT INTO t (x) VALUES (1), (2), (3); BEGIN`, func(ctx context.Context, dc any) error {
+			bg := context.Background()
+			defer dc.(driver.ExecerContext).ExecContext(bg, `ROLLBACK`, nil) // no-op once committed
+			r, err := dc.(driver.QueryerContext).QueryContext(bg, `SELECT x FROM t`, nil)
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			dest := make([]driver.Value, 1)
+			n := 0
+			for err = r.Next(dest); err == nil; err = r.Next(dest) {
+				if n++; n == 1 {
+					if _, err := dc.(driver.ExecerContext).ExecContext(ctx, `INSERT INTO t (x) VALUES (cancel_now())`, nil); err != nil {
+						return fmt.Errorf("insert: %w", err)
+					}
+				}
+			}
+			if err != io.EOF || n < 3 {
+				return fmt.Errorf("rows: read %d, %v", n, err)
+			}
+			_, err = dc.(driver.ExecerContext).ExecContext(bg, `COMMIT`, nil)
+			return err
+		})
+		if err != nil || rows != 4 {
+			t.Errorf("err = %v, rows = %d, want nil, 4", err, rows)
+		}
+	})
+
+	// With no statement left active, a cancel's interrupt stays for usable,
+	// so the pool discards a connection a canceled script left mid-transaction.
+	t.Run("pool", func(t *testing.T) {
+		name := uniqueDriverName(t)
+		sql.Register(name, d)
+		pool, err := sql.Open(name, filepath.Join(t.TempDir(), "t.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		pool.SetMaxOpenConns(1)
+		if _, err := pool.Exec(`CREATE TABLE t (x)`); err != nil {
+			t.Fatal(err)
+		}
+		ctx, end := context.WithCancel(context.Background())
+		defer end()
+		cancel = end
+		_, err = pool.ExecContext(ctx, `BEGIN; INSERT INTO t VALUES (cancel_now()); INSERT INTO t VALUES (2); COMMIT`)
+		cancel = nil
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("script: err = %v, want canceled", err)
+		}
+		if _, err := pool.Exec(`BEGIN; ROLLBACK`); err != nil {
+			t.Errorf("next caller: %v", err)
+		}
+	})
+
+	t.Run("in the commit", func(t *testing.T) {
+		inCommit = true
+		defer func() { inCommit = false }()
+		// stmt_readonly counts COMMIT as a read.
+		rows, err := run(`BEGIN; INSERT INTO t (x) VALUES (1)`, func(ctx context.Context, dc any) error {
+			r, err := dc.(driver.QueryerContext).QueryContext(ctx, `COMMIT`, nil)
+			if err != nil {
+				return err
+			}
+			return r.Close()
+		})
+		if err != nil || rows != 1 {
+			t.Errorf("COMMIT: err = %v, rows = %d, want nil, 1", err, rows)
+		}
+		// A reused statement's VM step count adds up across runs; once it
+		// crosses the progress handler's interval, SQLite calls the handler
+		// again after the commit.
+		st, err := c.PrepareContext(context.Background(), `INSERT INTO t (x) VALUES (1)`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		for i := range 300 {
+			rows, err := run("", func(ctx context.Context, _ any) error {
+				_, err := st.(driver.StmtExecContext).ExecContext(ctx, nil)
+				return err
+			})
+			if err != nil || rows != 1 {
+				t.Fatalf("reused statement, run %d: err = %v, rows = %d, want nil, 1", i, err, rows)
+			}
+		}
+	})
+}
+
 func TestDBPageVtab(t *testing.T) {
 	// Open an in-memory database
 	db, err := sql.Open("sqlite", ":memory:")
@@ -4679,4 +4896,113 @@ func TestInMemoryDBSurvivesContextCancel(t *testing.T) {
 			return nil
 		})
 	})
+}
+
+// See conn.blank.
+func TestScriptTail(t *testing.T) {
+	db, err := sql.Open(driverName, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(`CREATE TABLE t (x)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		comments bool // SQLITE_DBCONFIG_ENABLE_COMMENTS
+		sql      string
+		wantErr  bool
+		wantRows int
+	}{
+		{"pragma after", true, `INSERT INTO t VALUES (1); PRAGMA query_only = ON`, false, 1},
+		{"table the first statement creates", true, `CREATE TABLE u (x); INSERT INTO u VALUES (1); DROP TABLE u; INSERT INTO t VALUES (1)`, false, 1},
+		{"syntax error after", true, `INSERT INTO t VALUES (1); garbage`, true, 1},
+		{"comment after, comments off", false, `INSERT INTO t VALUES (1); -- done`, true, 1},
+		{"statement after a line comment", true, "INSERT INTO t VALUES (1); -- note\nINSERT INTO t VALUES (1)", false, 2},
+		{"statement after a block comment", true, `INSERT INTO t VALUES (1); /* note */ INSERT INTO t VALUES (1)`, false, 2},
+		{"text after a NUL", true, "INSERT INTO t VALUES (1);\x00INSERT INTO t VALUES (1)", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := db.Exec(`PRAGMA query_only = OFF; DELETE FROM t`); err != nil {
+				t.Fatal(err)
+			}
+			sc, err := db.Conn(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sc.Close()
+			setComments := func(on bool) {
+				if err := sc.Raw(func(dc any) error {
+					if rc := dc.(*conn).dbConfigBool(sqlite3.SQLITE_DBCONFIG_ENABLE_COMMENTS, on); rc != sqlite3.SQLITE_OK {
+						return fmt.Errorf("rc %d", rc)
+					}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			setComments(tc.comments)
+			defer setComments(true)
+			_, err = sc.ExecContext(context.Background(), tc.sql)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("err = %v, want error %v", err, tc.wantErr)
+			}
+			var n int
+			if err := sc.QueryRowContext(context.Background(), `SELECT count(*) FROM t`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n != tc.wantRows {
+				t.Errorf("rows = %d, want %d", n, tc.wantRows)
+			}
+		})
+	}
+
+	// Preparing a script runs none of it.
+	if _, err := db.Exec(`PRAGMA query_only = OFF`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := db.Prepare(`SELECT 1; PRAGMA query_only = ON`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := db.Exec(`INSERT INTO t VALUES (2)`); err != nil {
+		t.Errorf("after preparing a script: %v", err)
+	}
+}
+
+// https://github.com/modernc-org/sqlite/issues/23
+func TestScriptQueryReportsEarlierCommitError(t *testing.T) {
+	db, err := sql.Open(driverName, filepath.Join(t.TempDir(), "t.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE parent (id INTEGER PRIMARY KEY);
+		CREATE TABLE child (pid REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO child VALUES (99) RETURNING pid; SELECT 1`,
+		`INSERT INTO child VALUES (99) RETURNING pid; SELECT 1 WHERE 0`,
+	} {
+		rows, err := db.Query(q)
+		if err == nil {
+			for rows.Next() {
+			}
+			err = errors.Join(rows.Err(), rows.Close())
+		}
+		if e := (*Error)(nil); !errors.As(err, &e) || e.Code() != sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY {
+			t.Errorf("%s: err = %v, want the deferred foreign key failure", q, err)
+		}
+		var n int
+		if err := db.QueryRow(`SELECT count(*) FROM child`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("%s: %d rows saved, want 0", q, n)
+		}
+	}
 }

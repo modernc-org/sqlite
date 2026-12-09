@@ -7,6 +7,7 @@ package sqlite // import "modernc.org/sqlite"
 import (
 	"context"
 	"database/sql/driver"
+	"strings"
 	"sync/atomic"
 	"unsafe"
 
@@ -17,6 +18,7 @@ import (
 type stmt struct {
 	c     *conn
 	psql  uintptr
+	sql   string  // The text at psql as SQLite sees it, up to the first NUL
 	pstmt uintptr // The cached SQLite statement handle
 
 	// bindBuf is reused by exec for the bindings of s.pstmt it must free
@@ -27,6 +29,16 @@ type stmt struct {
 // isDone reports whether the watcher of a call's context saw it end.
 func isDone(done *int32) bool { return done != nil && atomic.LoadInt32(done) != 0 }
 
+// blank reports whether the script text rest holds no statement, lexically as
+// singleStatement decides it, with comments as the connection allows them:
+// preparing rest would compile its next statement before the earlier ones run.
+func (c *conn) blank(rest string) bool {
+	return blankSQL(rest, (*sqlite3.Tsqlite3)(unsafe.Pointer(c.db)).Fflags&sqlite3.SQLITE_Comments != 0)
+}
+
+// rest returns the text of s from psql, a position in s.psql, on.
+func (s *stmt) rest(psql uintptr) string { return s.sql[psql-s.psql:] }
+
 // newStmt prepares sql with the sqlite3_prepare_v3 flags prepFlags. A script's
 // statements, prepared again one at a time as it runs, are prepared without
 // them.
@@ -35,7 +47,10 @@ func newStmt(c *conn, sql string, prepFlags uint32) (*stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &stmt{c: c, psql: p}
+	if i := strings.IndexByte(sql, 0); i >= 0 {
+		sql = sql[:i]
+	}
+	s := &stmt{c: c, psql: p, sql: sql}
 
 	// Attempt to prepare the statement immediately
 	// We make a copy of the pointer because prepareV3 advances it
@@ -46,16 +61,15 @@ func newStmt(c *conn, sql string, prepFlags uint32) (*stmt, error) {
 		return nil, err
 	}
 
-	// Check if there is trailing SQL (indicating a script/multi-statement)
-	// If *psql (the tail) is 0, we consumed the whole string.
-	hasTail := *(*byte)(unsafe.Pointer(psql)) != 0
-	if pstmt != 0 && !hasTail {
+	// A tail of only whitespace, semicolons and comments the connection
+	// allows, as in "INSERT ...;\n", leaves a single statement.
+	if pstmt != 0 && c.blank(s.rest(psql)) {
 		// Optimization: Single statement. Cache it.
 		s.pstmt = pstmt
 		return s, nil
 	}
 
-	// It is either a script (hasTail) or a comment-only string (pstmt==0).
+	// It is either a script or text with no statement (pstmt==0).
 	// For scripts: Finalize now. We will re-parse iteratively in Exec/Query
 	// to handle the multiple statements correctly using the existing loop logic.
 	if pstmt != 0 {
@@ -115,6 +129,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
+	var unrun bool  // A script stopped by ctx with a statement left to run.
 	if ctx != nil {
 		if ctxDone := ctx.Done(); ctxDone != nil {
 			select {
@@ -129,8 +144,10 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	defer func() {
 		// done: the watcher goroutine saw the context end; canceled: so did
-		// busyHandler, ending a wait for a lock, perhaps before the watcher ran
-		if ctx != nil && ctx.Done() != nil && (isDone(done) || s.c.canceled.Load() != 0) {
+		// busyHandler, ending a wait for a lock, perhaps before the watcher ran;
+		// either may be a nested call's, so ctx itself must have ended. A
+		// success stands, since SQLite cannot interrupt a commit once begun.
+		if ctx != nil && ctx.Err() != nil && (err != nil || unrun) && (isDone(done) || s.c.canceled.Load() != 0) {
 			r, err = nil, ctx.Err()
 		}
 		if pstmt != 0 {
@@ -178,11 +195,10 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			case sqlite3.SQLITE_ROW:
 				// Step to completion, matching C sqlite3_exec()
 				// semantics. Required for DML RETURNING correctness;
-				// also drains SELECT results if passed to Exec.
+				// also drains SELECT results if passed to Exec. No done
+				// check: an interrupt ends the drain's step with
+				// SQLITE_INTERRUPT, and a drain that completes has run.
 				for rc&0xff == sqlite3.SQLITE_ROW {
-					if isDone(done) {
-						return ctx.Err()
-					}
 					rc, err = s.c.step(s.pstmt)
 					if err != nil {
 						return err
@@ -212,7 +228,8 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 	}
 
 	// FALLBACK PATH: Multi-statement script
-	for psql := s.psql; *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done); {
+	psql := s.psql
+	for !s.c.blank(s.rest(psql)) && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			return nil, err
 		}
@@ -248,11 +265,10 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			case sqlite3.SQLITE_ROW:
 				// Step to completion, matching C sqlite3_exec()
 				// semantics. Required for DML RETURNING correctness;
-				// also drains SELECT results if passed to Exec.
+				// also drains SELECT results if passed to Exec. No done
+				// check: an interrupt ends the drain's step with
+				// SQLITE_INTERRUPT, and a drain that completes has run.
 				for rc&0xff == sqlite3.SQLITE_ROW {
-					if isDone(done) {
-						return ctx.Err()
-					}
 					rc, err = s.c.step(pstmt)
 					if err != nil {
 						return err
@@ -282,6 +298,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			return nil, err
 		}
 	}
+	unrun = !s.c.blank(s.rest(psql))
 	return r, err
 }
 
@@ -314,6 +331,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
+	var unrun bool  // A script stopped by ctx with a statement left to run.
 	if ctx != nil {
 		if ctxDone := ctx.Done(); ctxDone != nil {
 			select {
@@ -327,9 +345,12 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 	}
 
 	defer func() {
-		// done: the watcher goroutine saw the context end; canceled: so did
-		// busyHandler, ending a wait for a lock, perhaps before the watcher ran
-		if ctx != nil && ctx.Done() != nil && (isDone(done) || s.c.canceled.Load() != 0) {
+		// done and canceled as in exec. A success stands unless the call was
+		// a single read, so one whose interrupt SQLite dropped still ends; a
+		// script may have written. stmt_readonly alone also counts COMMIT,
+		// which has no columns.
+		read := s.pstmt != 0 && sqlite3.Xsqlite3_column_count(s.c.tls, s.pstmt) != 0 && sqlite3.Xsqlite3_stmt_readonly(s.c.tls, s.pstmt) != 0
+		if ctx != nil && ctx.Err() != nil && (err != nil || unrun || read) && (isDone(done) || s.c.canceled.Load() != 0) {
 			if r != nil {
 				r.Close()
 			}
@@ -414,7 +435,18 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 	}
 
 	// FALLBACK PATH: Multi-statement script
-	for psql := s.psql; *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done); {
+	// closePrev closes the rows of an earlier statement, whose close may be
+	// where an autocommit write such as INSERT ... RETURNING commits.
+	closePrev := func() error {
+		if r == nil {
+			return nil
+		}
+		err := r.Close()
+		r = nil
+		return err
+	}
+	psql := s.psql
+	for !s.c.blank(s.rest(psql)) && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			if r != nil {
 				r.Close()
@@ -448,8 +480,8 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 			switch rc & 0xff {
 			case sqlite3.SQLITE_ROW:
-				if r != nil {
-					r.Close()
+				if err := closePrev(); err != nil {
+					return err
 				}
 				if r, err = newRows(ctx, s.c, pstmt, &allocs, false); err != nil {
 					return err
@@ -471,8 +503,8 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 			}
 
 			if *(*byte)(unsafe.Pointer(psql)) == 0 {
-				if r != nil {
-					r.Close()
+				if err := closePrev(); err != nil {
+					return err
 				}
 				if r, err = newRows(ctx, s.c, pstmt, &allocs, true); err != nil {
 					return err
@@ -498,6 +530,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 			return nil, err
 		}
 	}
+	unrun = !s.c.blank(s.rest(psql))
 	return r, err
 }
 

@@ -70,19 +70,23 @@ func singleStatement(sql string) bool {
 	}
 
 	end := statementEnd(sql)
-	if end < 0 {
-		return true
-	}
+	return end < 0 || blankSQL(sql[end+1:], true)
+}
 
-	for i := end + 1; i < len(sql); {
+// blankSQL reports whether sql holds no statement, by singleStatement's
+// rules: only whitespace, semicolons and, if comments, comments. Without
+// comments a comment is not blank, as SQLite rejects it on a connection with
+// SQLITE_DBCONFIG_ENABLE_COMMENTS off.
+func blankSQL(sql string, comments bool) bool {
+	for i := 0; i < len(sql); {
 		switch c := sql[i]; {
 		// Not \v: SQLite accepts it only inside a run of other whitespace,
 		// and rejecting it everywhere errs on the safe side.
 		case c == ';' || c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r':
 			i++
-		case c == '-' && i+1 < len(sql) && sql[i+1] == '-':
+		case comments && c == '-' && i+1 < len(sql) && sql[i+1] == '-':
 			i = lineCommentEnd(sql, i)
-		case c == '/' && i+2 < len(sql) && sql[i+1] == '*':
+		case comments && c == '/' && i+2 < len(sql) && sql[i+1] == '*':
 			i = blockCommentEnd(sql, i)
 		default:
 			return false
