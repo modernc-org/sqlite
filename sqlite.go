@@ -292,6 +292,25 @@ func getErrorRcMode(query string) (bool, error) {
 	return on, nil
 }
 
+// getScriptLastResult reads the _script_last_result DSN query parameter, see
+// Driver.Open. Absent or false keeps the default, where only a statement no
+// text follows is the last.
+func getScriptLastResult(query string) (bool, error) {
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return false, err
+	}
+	v := q.Get("_script_last_result")
+	if v == "" {
+		return false, nil
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("invalid _script_last_result value %q: %w", v, err)
+	}
+	return on, nil
+}
+
 // dsnPick returns the value and key name for a mattn-compatible shorthand DSN
 // parameter and its alias. When both are present the alias wins, matching
 // github.com/mattn/go-sqlite3. Selection is by presence, not by value, so an

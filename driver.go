@@ -267,6 +267,18 @@ func defaultDriver() *Driver { return d }
 // before sqlite3_open_v2 so open-time errors are covered. See
 // https://gitlab.com/cznic/sqlite/-/issues/230.
 //
+// _script_last_result: Opt-in toggle for how Query finds the last statement
+// of a script. Accepts the values strconv.ParseBool understands ("0"/"1",
+// "false"/"true", "f"/"t", case-insensitive). A script of several statements
+// run through Query returns the result of its last statement: its rows, or an
+// empty result with its columns. When absent or set to a false value, the last
+// statement is the one no text follows, so in a script ending in a newline or
+// a comment, a last statement that returns no row goes unrecognized and an
+// earlier statement's result comes back: a QueryRow of "INSERT ... RETURNING
+// id; UPDATE ...;\n" gets the id, while the same text without the newline gets
+// sql.ErrNoRows. When set to a true value, whitespace, semicolons and comments
+// after the last statement no longer hide it, so both get sql.ErrNoRows.
+//
 // vfs: The name of the SQLite VFS to open the database with. Note the absent
 // underscore prefix: this is the same parameter SQLite recognizes in a file:
 // URI, but the driver reads it too and passes its value on as the
