@@ -4532,6 +4532,196 @@ func TestExecReturningCancelDuringDrain(t *testing.T) {
 	}
 }
 
+// A context that ends once SQLite can no longer stop a statement must not turn
+// its outcome into ctx.Err(): a write that committed reports success, and one
+// that reports ctx.Err() left nothing behind, unless a script stopped part way.
+func TestLateCancelReportsOutcome(t *testing.T) {
+	var (
+		c        *conn
+		cancel   context.CancelFunc // set until a run's context is ended
+		inCommit bool               // the commit hook ends it, not cancel_now
+	)
+	// lateCancel ends the run's context and waits for the watcher goroutine to
+	// interrupt db, so the statement then runs on with done set.
+	lateCancel := func(tls *libc.TLS, db uintptr) {
+		if cancel == nil {
+			return
+		}
+		cancel()
+		cancel = nil
+		for sqlite3.Xsqlite3_is_interrupted(tls, db) == 0 {
+			runtime.Gosched()
+		}
+	}
+	d := &Driver{}
+	if err := d.RegisterScalarFunction("cancel_now", 0, func(fc *FunctionContext, _ []driver.Value) (driver.Value, error) {
+		lateCancel(fc.tls, sqlite3.Xsqlite3_context_db_handle(fc.tls, fc.ctx))
+		return int64(0), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	db := openOn(t, d)
+	if _, err := db.Exec(`CREATE TABLE t (id INTEGER PRIMARY KEY, x)`); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sc.Close()
+	if err := sc.Raw(func(dc any) error {
+		c = dc.(*conn)
+		c.RegisterCommitHook(func() int32 {
+			if inCommit {
+				lateCancel(c.tls, c.db)
+			}
+			return 0
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// run calls f on the driver directly, since database/sql closes the Rows
+	// of a context that has ended, and counts the rows left.
+	run := func(setup string, f func(ctx context.Context, dc any) error) (rows int, err error) {
+		bg := context.Background()
+		if _, err := sc.ExecContext(bg, `DELETE FROM t; `+setup); err != nil {
+			t.Fatal(err)
+		}
+		ctx, end := context.WithCancel(bg)
+		defer end()
+		cancel = end
+		err = sc.Raw(func(dc any) error { return f(ctx, dc) })
+		cancel = nil
+		if err := sc.QueryRowContext(bg, `SELECT count(*) FROM t`).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows, err
+	}
+
+	for _, tc := range []struct {
+		name         string
+		query        bool // through QueryContext rather than ExecContext
+		sql          string
+		wantCanceled bool
+		wantRows     int
+	}{
+		{"exec", false, `INSERT INTO t (x) VALUES (cancel_now())`, false, 1},
+		{"query read", true, `SELECT cancel_now()`, true, 0},
+		{"query RETURNING", true, `INSERT INTO t (x) VALUES (1) RETURNING cancel_now()`, false, 1},
+		// The interrupt ends the drain, which rolls the statement back.
+		{"exec RETURNING", false, `INSERT INTO t (x) VALUES (1) RETURNING cancel_now()`, true, 0},
+		{"script, last statement", false, `INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (cancel_now())`, false, 2},
+		{"script, first statement", false, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
+		{"query script, first statement", true, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
+		{"query script ending in a read", true, `INSERT INTO t (x) VALUES (1); SELECT cancel_now(), x FROM t`, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, err := run("", func(ctx context.Context, dc any) error {
+				if !tc.query {
+					_, err := dc.(driver.ExecerContext).ExecContext(ctx, tc.sql, nil)
+					return err
+				}
+				r, err := dc.(driver.QueryerContext).QueryContext(ctx, tc.sql, nil)
+				if err != nil {
+					return err
+				}
+				defer r.Close()
+				// The rows read to the end and another statement run beside
+				// them, neither hit by the interrupt.
+				dest := make([]driver.Value, len(r.Columns()))
+				for err = r.Next(dest); err == nil; err = r.Next(dest) {
+				}
+				if err != io.EOF {
+					return err
+				}
+				_, err = dc.(driver.ExecerContext).ExecContext(context.Background(), `UPDATE t SET x = x`, nil)
+				return err
+			})
+			if got := errors.Is(err, context.Canceled); got != tc.wantCanceled || (err != nil && !got) {
+				t.Errorf("err = %v, want canceled %v", err, tc.wantCanceled)
+			}
+			if rows != tc.wantRows {
+				t.Errorf("rows = %d, want %d", rows, tc.wantRows)
+			}
+		})
+	}
+
+	// A late cancel's interrupt does not outlive its call to fail rows still
+	// open beside it.
+	t.Run("rows open beside", func(t *testing.T) {
+		rows, err := run(`INSERT INTO t (x) VALUES (1), (2), (3); BEGIN`, func(ctx context.Context, dc any) error {
+			bg := context.Background()
+			defer dc.(driver.ExecerContext).ExecContext(bg, `ROLLBACK`, nil) // no-op once committed
+			r, err := dc.(driver.QueryerContext).QueryContext(bg, `SELECT x FROM t`, nil)
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			dest := make([]driver.Value, 1)
+			n := 0
+			for err = r.Next(dest); err == nil; err = r.Next(dest) {
+				if n++; n == 1 {
+					if _, err := dc.(driver.ExecerContext).ExecContext(ctx, `INSERT INTO t (x) VALUES (cancel_now())`, nil); err != nil {
+						return fmt.Errorf("insert: %w", err)
+					}
+				}
+			}
+			if err != io.EOF || n < 3 {
+				return fmt.Errorf("rows: read %d, %v", n, err)
+			}
+			_, err = dc.(driver.ExecerContext).ExecContext(bg, `COMMIT`, nil)
+			return err
+		})
+		if err != nil || rows != 4 {
+			t.Errorf("err = %v, rows = %d, want nil, 4", err, rows)
+		}
+	})
+
+	// With no statement left active, a cancel's interrupt stays for usable,
+	// so the pool discards a connection a canceled script left mid-transaction.
+	t.Run("pool", func(t *testing.T) {
+		name := uniqueDriverName(t)
+		sql.Register(name, d)
+		pool, err := sql.Open(name, filepath.Join(t.TempDir(), "t.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		pool.SetMaxOpenConns(1)
+		if _, err := pool.Exec(`CREATE TABLE t (x)`); err != nil {
+			t.Fatal(err)
+		}
+		ctx, end := context.WithCancel(context.Background())
+		defer end()
+		cancel = end
+		_, err = pool.ExecContext(ctx, `BEGIN; INSERT INTO t VALUES (cancel_now()); INSERT INTO t VALUES (2); COMMIT`)
+		cancel = nil
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("script: err = %v, want canceled", err)
+		}
+		if _, err := pool.Exec(`BEGIN; ROLLBACK`); err != nil {
+			t.Errorf("next caller: %v", err)
+		}
+	})
+
+	t.Run("in the commit", func(t *testing.T) {
+		inCommit = true
+		defer func() { inCommit = false }()
+		// stmt_readonly counts COMMIT as a read.
+		rows, err := run(`BEGIN; INSERT INTO t (x) VALUES (1)`, func(ctx context.Context, dc any) error {
+			r, err := dc.(driver.QueryerContext).QueryContext(ctx, `COMMIT`, nil)
+			if err != nil {
+				return err
+			}
+			return r.Close()
+		})
+		if err != nil || rows != 1 {
+			t.Errorf("COMMIT: err = %v, rows = %d, want nil, 1", err, rows)
+		}
+	})
+}
+
 func TestDBPageVtab(t *testing.T) {
 	// Open an in-memory database
 	db, err := sql.Open("sqlite", ":memory:")

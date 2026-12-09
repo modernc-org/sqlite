@@ -115,6 +115,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
+	var unrun bool  // A script stopped by ctx before its end.
 	if ctx != nil {
 		if ctxDone := ctx.Done(); ctxDone != nil {
 			select {
@@ -129,8 +130,10 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 
 	defer func() {
 		// done: the watcher goroutine saw the context end; canceled: so did
-		// busyHandler, ending a wait for a lock, perhaps before the watcher ran
-		if ctx != nil && ctx.Done() != nil && (isDone(done) || s.c.canceled.Load() != 0) {
+		// busyHandler, ending a wait for a lock, perhaps before the watcher ran;
+		// either may be a nested call's, so ctx itself must have ended. A
+		// success stands, since SQLite cannot interrupt a commit once begun.
+		if ctx != nil && ctx.Err() != nil && (err != nil || unrun) && (isDone(done) || s.c.canceled.Load() != 0) {
 			r, err = nil, ctx.Err()
 		}
 		if pstmt != 0 {
@@ -178,11 +181,10 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			case sqlite3.SQLITE_ROW:
 				// Step to completion, matching C sqlite3_exec()
 				// semantics. Required for DML RETURNING correctness;
-				// also drains SELECT results if passed to Exec.
+				// also drains SELECT results if passed to Exec. No done
+				// check: an interrupt ends the drain's step with
+				// SQLITE_INTERRUPT, and a drain that completes has run.
 				for rc&0xff == sqlite3.SQLITE_ROW {
-					if isDone(done) {
-						return ctx.Err()
-					}
 					rc, err = s.c.step(s.pstmt)
 					if err != nil {
 						return err
@@ -212,7 +214,8 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 	}
 
 	// FALLBACK PATH: Multi-statement script
-	for psql := s.psql; *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done); {
+	psql := s.psql
+	for *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			return nil, err
 		}
@@ -248,11 +251,10 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			case sqlite3.SQLITE_ROW:
 				// Step to completion, matching C sqlite3_exec()
 				// semantics. Required for DML RETURNING correctness;
-				// also drains SELECT results if passed to Exec.
+				// also drains SELECT results if passed to Exec. No done
+				// check: an interrupt ends the drain's step with
+				// SQLITE_INTERRUPT, and a drain that completes has run.
 				for rc&0xff == sqlite3.SQLITE_ROW {
-					if isDone(done) {
-						return ctx.Err()
-					}
 					rc, err = s.c.step(pstmt)
 					if err != nil {
 						return err
@@ -282,6 +284,7 @@ func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Res
 			return nil, err
 		}
 	}
+	unrun = *(*byte)(unsafe.Pointer(psql)) != 0
 	return r, err
 }
 
@@ -314,6 +317,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
+	var unrun bool  // A script stopped by ctx before its end.
 	if ctx != nil {
 		if ctxDone := ctx.Done(); ctxDone != nil {
 			select {
@@ -327,9 +331,12 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 	}
 
 	defer func() {
-		// done: the watcher goroutine saw the context end; canceled: so did
-		// busyHandler, ending a wait for a lock, perhaps before the watcher ran
-		if ctx != nil && ctx.Done() != nil && (isDone(done) || s.c.canceled.Load() != 0) {
+		// done and canceled as in exec. A success stands unless the call was
+		// a single read, so one whose interrupt SQLite dropped still ends; a
+		// script may have written. stmt_readonly alone also counts COMMIT,
+		// which has no columns.
+		read := s.pstmt != 0 && sqlite3.Xsqlite3_column_count(s.c.tls, s.pstmt) != 0 && sqlite3.Xsqlite3_stmt_readonly(s.c.tls, s.pstmt) != 0
+		if ctx != nil && ctx.Err() != nil && (err != nil || unrun || read) && (isDone(done) || s.c.canceled.Load() != 0) {
 			if r != nil {
 				r.Close()
 			}
@@ -414,7 +421,8 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 	}
 
 	// FALLBACK PATH: Multi-statement script
-	for psql := s.psql; *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done); {
+	psql := s.psql
+	for *(*byte)(unsafe.Pointer(psql)) != 0 && !isDone(done) {
 		if pstmt, err = s.c.prepareV3(&psql, 0); err != nil {
 			if r != nil {
 				r.Close()
@@ -498,6 +506,7 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 			return nil, err
 		}
 	}
+	unrun = *(*byte)(unsafe.Pointer(psql)) != 0
 	return r, err
 }
 

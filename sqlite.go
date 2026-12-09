@@ -78,8 +78,8 @@ var parseTimeFormats = []string{
 var cancellationFlags sync.Map // uintptr -> *atomic.Int32
 
 // interruptOnDone sets up a goroutine to interrupt the provided db when the
-// context is canceled, and returns a function the caller must defer so it
-// doesn't interrupt after the caller finishes.
+// context is canceled, and returns a function the caller must defer so that
+// no interrupt outlives the caller.
 func interruptOnDone(
 	ctx context.Context,
 	c *conn,
@@ -130,8 +130,15 @@ func interruptOnDone(
 	return func() {
 		// set the done flag so that a context cancellation right after the caller
 		// returns doesn't trigger a call to interrupt for some other statement.
+		// An interrupt already delivered is cleared while a statement the
+		// caller leaves running, such as a RETURNING write's rows, is active,
+		// since SQLite keeps it then, failing that statement's next step and
+		// any other. With none active SQLite clears it at the next statement,
+		// and until then usable sees it.
 		donemu.Lock()
-		atomic.StoreInt32(done, 1)
+		if db := (*sqlite3.Tsqlite3)(unsafe.Pointer(c.db)); !atomic.CompareAndSwapInt32(done, 0, 1) && db.FnVdbeActive != 0 {
+			atomic.StoreInt32(&db.Fu1.FisInterrupted, 0)
+		}
 		donemu.Unlock()
 		close(donech)
 		sqlite3.Xsqlite3_progress_handler(c.tls, c.db, 0, 0, 0)

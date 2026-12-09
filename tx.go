@@ -75,10 +75,10 @@ func (t *tx) Rollback() (err error) {
 // exec runs sql, a BEGIN, COMMIT or ROLLBACK, through the statement path, so
 // that with a shared cache it waits for the lock held by another connection,
 // as an executed BEGIN does, rather than failing at once with
-// SQLITE_LOCKED_SHAREDCACHE, and ends that wait once ctx is done. Unlike
-// conn.exec, it reports a statement that has run as a success even if ctx
-// is done by then: a BEGIN that took effect must reach database/sql as a
-// transaction, which it then rolls back for the done context.
+// SQLITE_LOCKED_SHAREDCACHE, and ends that wait once ctx is done. It
+// reports a statement that has run as a success even if ctx is done by
+// then: a BEGIN that took effect must reach database/sql as a transaction,
+// which it then rolls back for the done context.
 func (t *tx) exec(ctx context.Context, sql string) (err error) {
 	s, err := t.c.newStmtContext(ctx, sql, 0)
 	if err != nil {
