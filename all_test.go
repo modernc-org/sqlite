@@ -181,7 +181,16 @@ func TestNamedParameters(t *testing.T) {
 }
 
 // https://gitlab.com/cznic/sqlite/issues/118
+//
+// A connection must leave nothing that libc.NewTLS allocated in use once it is
+// closed. The heap profile holds allocations made through libc.NewTLS that are
+// not leaks, too: the first call in the process copies the environment once,
+// and Go keeps the map of it that os.Environ builds for good. Whether such an
+// allocation shows up depends on whether the profiler sampled it, so the test
+// compares with a profile taken before its connections, and only what grew
+// in between counts.
 func TestIssue118(t *testing.T) {
+	before := inUseViaNewTLS(t)
 	// Many iterations generate enough objects to ensure pprof
 	// profile captures the samples that we are seeking below
 	for i := 0; i < 10000; i++ {
@@ -206,7 +215,22 @@ func TestIssue118(t *testing.T) {
 		}()
 	}
 
-	// Dump & read heap sample
+	for stack, after := range inUseViaNewTLS(t) {
+		if b := before[stack]; after.objects > b.objects || after.bytes > b.bytes {
+			t.Errorf("Memory leak via libc.NewTLS: %d objects, %d bytes in use, %d, %d before:\n%s\n", after.objects, after.bytes, b.objects, b.bytes, stack)
+		}
+	}
+}
+
+type heapInUse struct {
+	objects, bytes int64
+}
+
+// inUseViaNewTLS returns what the heap profile shows in use, after a garbage
+// collection, of the allocations whose stack goes through libc.NewTLS, by
+// stack.
+func inUseViaNewTLS(t *testing.T) map[string]heapInUse {
+	runtime.GC()
 	var buf bytes.Buffer
 	if err := pprof.Lookup("heap").WriteTo(&buf, 0); err != nil {
 		t.Fatalf("Error dumping heap profile: %s", err)
@@ -216,25 +240,21 @@ func TestIssue118(t *testing.T) {
 		t.Fatalf("Error parsing heap profile: %s", err)
 	}
 
-	// Profile.SampleType indexes map into Sample.Values below. We are
-	// looking for "inuse_*" values, and skip the "alloc_*" ones
-	inUseIndexes := make([]int, 0, 2)
-	for i, t := range heapProfile.SampleType {
-		if strings.HasPrefix(t.Type, "inuse_") {
-			inUseIndexes = append(inUseIndexes, i)
+	objects, space := -1, -1
+	for i, st := range heapProfile.SampleType {
+		switch st.Type {
+		case "inuse_objects":
+			objects = i
+		case "inuse_space":
+			space = i
 		}
 	}
+	if objects < 0 || space < 0 {
+		t.Fatalf("heap profile has no in-use values: %v", heapProfile.SampleType)
+	}
 
-	// Look for samples from "libc.NewTLS" and insure that they have nothing in-use
+	m := map[string]heapInUse{}
 	for _, sample := range heapProfile.Sample {
-		isInUse := false
-		for _, idx := range inUseIndexes {
-			isInUse = isInUse || sample.Value[idx] > 0
-		}
-		if !isInUse {
-			continue
-		}
-
 		isNewTLS := false
 		sampleStack := []string{}
 		for _, location := range sample.Location {
@@ -244,9 +264,14 @@ func TestIssue118(t *testing.T) {
 			}
 		}
 		if isNewTLS {
-			t.Errorf("Memory leak via libc.NewTLS:\n%s\n", strings.Join(sampleStack, "\n"))
+			k := strings.Join(sampleStack, "\n")
+			v := m[k]
+			v.objects += sample.Value[objects]
+			v.bytes += sample.Value[space]
+			m[k] = v
 		}
 	}
+	return m
 }
 
 // https://gitlab.com/cznic/sqlite/issues/100
