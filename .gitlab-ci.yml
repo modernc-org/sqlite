@@ -4,11 +4,12 @@
 # farm, not here; see HACKING.md. This pipeline exists for three things that
 # need no build of the transpiled code:
 #
-# - LICENSE-3RD-PARTY.md, SBOM.md, sbom.cdx.json and sbom.spdx.json are
-#   generated from the module graph, the vendored C and what each target of
-#   builder.json links, so a dependency bump or a re-vendoring silently makes
-#   all four wrong. licgen -check regenerates them in memory and fails if what
-#   is committed differs.
+# - LICENSE-3RD-PARTY.md, LICENSE-3RD-PARTY-NOTICES.md, SBOM.md,
+#   sbom.cdx.json and sbom.spdx.json are generated from the module graph, the
+#   vendored C, what each target of builder.json links and the notices in the
+#   generated code, so a dependency bump or a re-vendoring silently makes all
+#   five wrong. licgen -check regenerates them in memory and fails if what is
+#   committed differs.
 # - vendor.json records where lib/ and vec/ came from and a digest of them; see
 #   internal/vendorstamp. It fails when a re-vendoring was not stamped, a
 #   stamp says a sibling checkout was dirty, or generated files were edited by
@@ -41,13 +42,15 @@ workflow:
 .generated-docs-inputs: &generated-docs-inputs
   - go.mod
   - go.sum
-  - builder.json           # the targets the components are classified for
+  - builder.json           # the targets: what each links, whose code is scanned
   - licensegen/**/*
-  - lib/sqlite.go          # holds SQLITE_VERSION
-  - vec/vec.go             # holds m_SQLITE_VEC_VERSION
+  - lib/**/*               # SQLITE_VERSION, and the notices in generated code
+  - vec/**/*               # m_SQLITE_VEC_VERSION, likewise
+  - vfs/**/*
   - LICENSE-SQLITE
   - LICENSE-SQLITE_VEC
   - LICENSE-3RD-PARTY.md
+  - LICENSE-3RD-PARTY-NOTICES.md
   - SBOM.md
   - sbom.cdx.json
   - sbom.spdx.json

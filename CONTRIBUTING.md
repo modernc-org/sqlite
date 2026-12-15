@@ -58,7 +58,8 @@ the transpilation and the patch set) or upstream in SQLite itself -- say so in
 the issue and it will be routed there.
 
 The generated licence and SBOM documents -- `LICENSE-3RD-PARTY.md`,
-`SBOM.md`, `sbom.cdx.json`, `sbom.spdx.json` -- are produced by `make sbom`.
+`LICENSE-3RD-PARTY-NOTICES.md`, `SBOM.md`, `sbom.cdx.json`, `sbom.spdx.json` --
+are produced by `make sbom`.
 Do not hand-edit those either; regenerate them if a dependency changes.
 
 ## Building and testing

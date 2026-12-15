@@ -8,8 +8,9 @@ same inventory as [LICENSE-3RD-PARTY.md](LICENSE-3RD-PARTY.md):
 | [`sbom.cdx.json`](sbom.cdx.json) | CycloneDX 1.6 | Scanners and policy engines. Carries `pedigree` notes and per-component `scope`. |
 | [`sbom.spdx.json`](sbom.spdx.json) | SPDX 2.3 | License and provenance review. Carries precise relationships and the full text of every non-standard license. |
 | [`LICENSE-3RD-PARTY.md`](LICENSE-3RD-PARTY.md) | Markdown | People. Full license texts, transitively flattened. |
+| [`LICENSE-3RD-PARTY-NOTICES.md`](LICENSE-3RD-PARTY-NOTICES.md) | Markdown | Reviews of the sources. Every copyright and license notice the generated code carries in its comments, verbatim. |
 
-This page is generated too. Regenerate all four documents with `make sbom`; `licgen -check`
+This page is generated too. Regenerate all five documents with `make sbom`; `licgen -check`
 writes nothing and fails if any of them is stale, which is the form to run in CI.
 
 ## Why this is not what a stock Go SBOM tool produces

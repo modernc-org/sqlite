@@ -5,8 +5,11 @@
 //go:build none
 // +build none
 
-// Command licensegen regenerates LICENSE-3RD-PARTY.md from the module graph
-// and from the third-party material vendored in this repository.
+// Command licensegen regenerates LICENSE-3RD-PARTY.md from the module graph,
+// from the third-party material vendored in this repository and from the
+// notices the generated code carries, LICENSE-3RD-PARTY-NOTICES.md with the
+// texts of those notices (headers.go), and the SBOM documents from the same
+// inventory.
 //
 // Usage:
 //
@@ -14,7 +17,7 @@
 //
 // or, by hand:
 //
-//	cd licensegen && go build -o ../licgen main.go
+//	cd licensegen && go build -tags none -o ../licgen .
 //	./licgen [-C dir] [-o file] [-check]
 //
 // -check writes nothing and exits non-zero if the file on disk is not what the
@@ -58,6 +61,7 @@ var (
 	oMD    = flag.String("sbom-md", "SBOM.md", "SBOM overview document, relative to -C")
 	oCDX   = flag.String("sbom-cdx", "sbom.cdx.json", "CycloneDX SBOM, relative to -C")
 	oSPDX  = flag.String("sbom-spdx", "sbom.spdx.json", "SPDX SBOM, relative to -C")
+	oNotes = flag.String("notices", noticesFile, "texts of the notices in the generated code, relative to -C")
 	oCheck = flag.Bool("check", false, "do not write; exit non-zero if the file is stale")
 
 	root string
@@ -834,6 +838,7 @@ func collect() {
 
 	collectVendored()
 	collectRepo()
+	collectHeaders()
 }
 
 func viaOf(path string, req map[string][]string) string {
@@ -1056,6 +1061,7 @@ func generate() string {
 		p("- [%s](#%s)", sectionTitle[i], anchor(sectionTitle[i]))
 	}
 	p("- [4. Third-party material in the repository, outside any build](#4-third-party-material-in-the-repository-outside-any-build)")
+	p("- [%s](#%s)", headerSectionTitle, anchor(headerSectionTitle))
 	p("- [Appendix A: license texts](#appendix-a-license-texts)")
 	if len(inherits) != 0 {
 		p("- [Appendix B: inherited third-party notices](#appendix-b-inherited-third-party-notices)")
@@ -1128,6 +1134,7 @@ func generate() string {
 	p("")
 	p("%s", wrap("`vendor_libs/` is a second, self-contained Go module holding the regeneration tool "+
 		"invoked by `make vendor`. Its own dependencies are a subset of the modules already listed above."))
+	headerSection(p)
 
 	p("")
 	p("## Appendix A: license texts")
@@ -1254,6 +1261,7 @@ func main() {
 		{*oMD, generateSBOMmd()},
 		{*oCDX, generateCDX()},
 		{*oSPDX, generateSPDX()},
+		{*oNotes, generateNotices()},
 	}
 	stale := false
 	for _, o := range outs {
@@ -1287,7 +1295,7 @@ func main() {
 		return
 	}
 
-	fmt.Printf("%d components, %d license texts, %d inherited notice files -> %s, %s, %s, %s\n",
-		len(sections[0])+len(sections[1])+len(sections[2])+len(repoItems), len(groups), len(inherits),
-		*oOut, *oMD, *oCDX, *oSPDX)
+	fmt.Printf("%d components, %d license texts, %d inherited notice files, %d notices in generated code -> %s, %s, %s, %s, %s\n",
+		len(sections[0])+len(sections[1])+len(sections[2])+len(repoItems), len(groups), len(inherits), len(headerNotices),
+		*oOut, *oMD, *oCDX, *oSPDX, *oNotes)
 }
