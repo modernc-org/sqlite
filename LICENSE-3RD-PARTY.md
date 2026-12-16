@@ -16,7 +16,7 @@ are not the same question:
 - [2. Components used only by the test suite](#2-components-used-only-by-the-test-suite)
 - [3. Components in the module graph, not compiled into anything](#3-components-in-the-module-graph-not-compiled-into-anything)
 - [4. Third-party material in the repository, outside any build](#4-third-party-material-in-the-repository-outside-any-build)
-- [5. Notices in the generated code](#5-notices-in-the-generated-code)
+- [5. Notices in comments of the Go sources](#5-notices-in-comments-of-the-go-sources)
 - [Appendix A: license texts](#appendix-a-license-texts)
 - [Appendix B: inherited third-party notices](#appendix-b-inherited-third-party-notices)
 
@@ -89,12 +89,12 @@ not reach a program that imports `modernc.org/sqlite`.
 Reachable in the module graph -- `go list -m all` reports them, and the Go module proxy
 will fetch them -- but no package of theirs is compiled into the library or into its
 tests. They are listed for completeness, because tools that read `go.sum` or an SBOM
-generated from the module graph will report them. Note in particular that the only
-copyleft-adjacent license anywhere in this project, MPL-2.0, appears here and only here.
-`modernc.org/ccgo` and `modernc.org/cc` are in this section because `modernc.org/libc`
-requires them; they are separately the transpilers that produced the Go code in `lib/`
-and `vec/`, but that happens in the sibling `libsqlite3` repository, not in any build of
-this one.
+generated from the module graph will report them. Note in particular that MPL-2.0, the
+only copyleft-adjacent license of any component, appears here and only here; copyleft
+licenses named in comments of the Go sources are in section 5. `modernc.org/ccgo` and
+`modernc.org/cc` are in this section because `modernc.org/libc` requires them; they are
+separately the transpilers that produced the Go code in `lib/` and `vec/`, but that
+happens in the sibling `libsqlite3` repository, not in any build of this one.
 
 | Component | Version | License | Reached via | Text |
 | --- | --- | --- | --- | --- |
@@ -133,50 +133,75 @@ license, and confer no right to use those marks.
 invoked by `make vendor`. Its own dependencies are a subset of the modules already
 listed above.
 
-## 5. Notices in the generated code
+## 5. Notices in comments of the Go sources
 
-The Go code in `lib/`, `vec/` and `vfs/`, and much of `modernc.org/libc`, was generated
-from C by `modernc.org/ccgo`, and the transpiler carries comments from the C it reads
-into the generated files. Most of the copyright and license notices among them come from
-the system and compiler headers of the target the code was generated for, such as the
-macOS SDK or GCC's own headers; a few come from the C sources themselves, such as
-musl's. They are listed so that a review of the sources finds every one of them
-accounted for.
+Most of the Go code in `lib/`, `vec/`, `vfs/` and `modernc.org/libc` was generated from
+C by `modernc.org/ccgo`, and the transpiler carries comments from the C it reads into
+the generated files. The rest was written by hand, some of it adapted from other
+projects. Comments in both kinds of file carry copyright and license notices. Most come
+from the system and compiler headers of the target the code was generated for, such as
+the macOS SDK or GCC's own headers; others from the C sources themselves, such as
+musl's, or from the projects hand-written code was adapted from. They are listed so that
+a review of the sources finds every one of them accounted for.
 
 Comments are not compiled, so the text of a notice does not reach a binary. This section
-records which notices the generated files contain and where. It does not say what the C
-around a notice contributed to the generated code, nor what, if anything, a notice
-requires of you.
+records which notices the Go files contain and where. It does not say what the code
+around a notice contributes to a program, nor what, if anything, a notice requires of
+you.
 
-Scanned: every generated file (one carrying a `// Code generated ... DO NOT EDIT.` line)
-of this module and of `modernc.org/libc` v1.80.1 that `go list -deps ./...` reports
-compiled, with `CGO_ENABLED=0`, for any of the 21 targets the builders test. Left out
-are SQLite's blessing and the notices of the authors of this module, of
-`modernc.org/libc` and of Go, whose licenses are listed above. A notice found in several
-files is listed once. The License column reads the notice's own SPDX line where it has
-one and its text otherwise. It is a reading aid: the texts, each with the targets and
-packages it appears in and a file it was taken from, are in
+Scanned: for each package of this module and of `modernc.org/libc` v1.80.1 that `go list
+-deps ./...` reports, with `CGO_ENABLED=0`, for any of the 21 targets the builders test,
+the Go files `go mod vendor` copies: every one in the package's directory except tests
+and files tagged `ignore`, generated or hand-written, whether a target compiles it or
+not. A notice only in files no target compiles is listed with no targets. Left out are
+SQLite's blessing and the notices of the authors of this module, of `modernc.org/libc`
+and of Go, whose licenses are listed above. A notice found in several files is listed
+once.
+
+The License column gives what a notice's SPDX line says, if it has one, and every
+license read from its text that the SPDX line does not cover; a comment that states two
+licenses is filed under both. It is a reading aid. The texts, each with the targets and
+packages it appears in, a file it was taken from and where its label comes from, are in
 [LICENSE-3RD-PARTY-NOTICES.md](LICENSE-3RD-PARTY-NOTICES.md), a file of their own
 because of their size.
 
 | License | Notices | Targets |
 | --- | --- | --- |
-| [(BSD-3-Clause AND ISC)](LICENSE-3RD-PARTY-NOTICES.md#bsd-3-clause-and-isc) | 1 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
-| [(BSD-4-Clause AND BSD-2-Clause-FreeBSD)](LICENSE-3RD-PARTY-NOTICES.md#bsd-4-clause-and-bsd-2-clause-freebsd) | 1 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
-| [APSL-1.1](LICENSE-3RD-PARTY-NOTICES.md#apsl-11) | 2 | darwin/amd64, darwin/arm64 |
-| [APSL-2.0](LICENSE-3RD-PARTY-NOTICES.md#apsl-20) | 109 | darwin/amd64, darwin/arm64 |
-| [Apache-2.0 WITH LLVM-exception](LICENSE-3RD-PARTY-NOTICES.md#apache-20-with-llvm-exception) | 6 | darwin/amd64, darwin/arm64, windows/arm64 |
-| [BSD-2-Clause](LICENSE-3RD-PARTY-NOTICES.md#bsd-2-clause) | 31 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x, netbsd/amd64, openbsd/amd64, openbsd/arm64 |
-| [BSD-2-Clause-FreeBSD](LICENSE-3RD-PARTY-NOTICES.md#bsd-2-clause-freebsd) | 8 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
-| [BSD-2-Clause-NetBSD](LICENSE-3RD-PARTY-NOTICES.md#bsd-2-clause-netbsd) | 1 | freebsd/arm |
-| [BSD-3-Clause](LICENSE-3RD-PARTY-NOTICES.md#bsd-3-clause) | 95 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64 |
-| [BSD-4-Clause](LICENSE-3RD-PARTY-NOTICES.md#bsd-4-clause) | 14 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, openbsd/amd64, openbsd/arm64 |
-| [CDDL-1.0](LICENSE-3RD-PARTY-NOTICES.md#cddl-10) | 37 | illumos/amd64 |
-| [GPL-3.0-or-later WITH GCC-exception-3.1](LICENSE-3RD-PARTY-NOTICES.md#gpl-30-or-later-with-gcc-exception-31) | 11 | darwin/amd64, darwin/arm64, illumos/amd64, linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x, windows/386, windows/amd64, windows/arm64 |
-| [LGPL-2.1-or-later](LICENSE-3RD-PARTY-NOTICES.md#lgpl-21-or-later) | 88 | linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x |
-| [MIT](LICENSE-3RD-PARTY-NOTICES.md#mit) | 4 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
-| [copyright notice only](LICENSE-3RD-PARTY-NOTICES.md#copyright-notice-only) | 49 | darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64 |
-| [public domain](LICENSE-3RD-PARTY-NOTICES.md#public-domain) | 15 | all |
+| [(BSD-3-Clause AND ISC) + permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-3-clause-and-isc-plus-permission-notice-use-copy-modify-distribute) | 1 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
+| [(BSD-4-Clause AND BSD-2-Clause-FreeBSD)](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-4-clause-and-bsd-2-clause-freebsd) | 1 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
+| [APSL-1.1](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-11) | 2 | darwin/amd64, darwin/arm64 |
+| [APSL-2.0](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-20) | 49 | darwin/amd64, darwin/arm64 |
+| [APSL-2.0 + BSD-2-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-20-plus-bsd-2-clause) | 1 | darwin/amd64, darwin/arm64 |
+| [APSL-2.0 + BSD-3-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-20-plus-bsd-3-clause) | 1 | darwin/amd64, darwin/arm64 |
+| [APSL-2.0 + BSD-4-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-20-plus-bsd-4-clause) | 26 | darwin/amd64, darwin/arm64 |
+| [APSL-2.0 + BSD-4-Clause + permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-20-plus-bsd-4-clause-plus-permission-notice-use-copy-modify-distribute) | 1 | darwin/amd64, darwin/arm64 |
+| [APSL-2.0 + permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-apsl-20-plus-permission-notice-use-copy-modify-distribute) | 1 | darwin/amd64, darwin/arm64 |
+| [Apache-2.0 WITH LLVM-exception](LICENSE-3RD-PARTY-NOTICES.md#license-apache-20-with-llvm-exception) | 2 | darwin/amd64, darwin/arm64, windows/arm64 |
+| [BSD, one paragraph](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-one-paragraph) | 1 | illumos/amd64 |
+| [BSD-2-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause) | 32 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x, netbsd/amd64, openbsd/amd64, openbsd/arm64 |
+| [BSD-2-Clause-FreeBSD](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause-freebsd) | 9 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
+| [BSD-2-Clause-NetBSD](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause-netbsd) | 1 | freebsd/arm |
+| [BSD-3-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-3-clause) | 97 | all |
+| [BSD-3-Clause + BSD-4-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-3-clause-plus-bsd-4-clause) | 1 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
+| [BSD-3-Clause + permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-3-clause-plus-permission-notice-use-copy-modify-distribute) | 1 | openbsd/amd64, openbsd/arm64 |
+| [BSD-4-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-4-clause) | 13 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, openbsd/amd64, openbsd/arm64 |
+| [BSD-4-Clause + permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-4-clause-plus-permission-notice-use-copy-modify-distribute) | 1 | illumos/amd64 |
+| [BSD-4-Clause + public domain](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-4-clause-plus-public-domain) | 1 | darwin/amd64 |
+| [CDDL, no version given](LICENSE-3RD-PARTY-NOTICES.md#license-cddl-no-version-given) | 8 | illumos/amd64 |
+| [CDDL-1.0](LICENSE-3RD-PARTY-NOTICES.md#license-cddl-10) | 19 | illumos/amd64 |
+| [GPL-2.0 WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-with-linux-syscall-note) | 12 | none |
+| [GPL-2.0+ WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-plus-with-linux-syscall-note) | 6 | none |
+| [GPL-2.0-only WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-only-with-linux-syscall-note) | 1 | none |
+| [GPL-2.0-or-later](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-or-later) | 1 | none |
+| [GPL-3.0-or-later WITH GCC-exception-3.1](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-30-or-later-with-gcc-exception-31) | 15 | darwin/amd64, darwin/arm64, illumos/amd64, linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x, windows/386, windows/amd64, windows/arm64 |
+| [LGPL-2.1-or-later](LICENSE-3RD-PARTY-NOTICES.md#license-lgpl-21-or-later) | 94 | linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x |
+| [Linux-man-pages-copyleft](LICENSE-3RD-PARTY-NOTICES.md#license-linux-man-pages-copyleft) | 1 | linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x |
+| [MIT](LICENSE-3RD-PARTY-NOTICES.md#license-mit) | 3 | all |
+| [MIT + public domain](LICENSE-3RD-PARTY-NOTICES.md#license-mit-plus-public-domain) | 1 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
+| [copyright notice only](LICENSE-3RD-PARTY-NOTICES.md#license-copyright-notice-only) | 64 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
+| [no license recognized](LICENSE-3RD-PARTY-NOTICES.md#license-no-license-recognized) | 2 | all |
+| [permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-permission-notice-use-copy-modify-distribute) | 2 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64 |
+| [public domain](LICENSE-3RD-PARTY-NOTICES.md#license-public-domain) | 14 | all |
 
 ## Appendix A: license texts
 

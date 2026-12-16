@@ -101,8 +101,9 @@ var sectionIntro = [numModSections]string{
 	secGraph: "Reachable in the module graph -- `go list -m all` reports them, and the Go module " +
 		"proxy will fetch them -- but no package of theirs is compiled into the library or into its " +
 		"tests. They are listed for completeness, because tools that read `go.sum` or an SBOM " +
-		"generated from the module graph will report them. Note in particular that the only " +
-		"copyleft-adjacent license anywhere in this project, MPL-2.0, appears here and only here. " +
+		"generated from the module graph will report them. Note in particular that MPL-2.0, the only " +
+		"copyleft-adjacent license of any component, appears here and only here; copyleft licenses " +
+		"named in comments of the Go sources are in section 5. " +
 		"`modernc.org/ccgo` and `modernc.org/cc` are in this section because `modernc.org/libc` " +
 		"requires them; they are separately the transpilers that produced the Go code in `lib/` and " +
 		"`vec/`, but that happens in the sibling `libsqlite3` repository, not in any build of this one.",
@@ -1295,7 +1296,7 @@ func main() {
 		return
 	}
 
-	fmt.Printf("%d components, %d license texts, %d inherited notice files, %d notices in generated code -> %s, %s, %s, %s, %s\n",
+	fmt.Printf("%d components, %d license texts, %d inherited notice files, %d notices in comments -> %s, %s, %s, %s, %s\n",
 		len(sections[0])+len(sections[1])+len(sections[2])+len(repoItems), len(groups), len(inherits), len(headerNotices),
 		*oOut, *oMD, *oCDX, *oSPDX, *oNotes)
 }
