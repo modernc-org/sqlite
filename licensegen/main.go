@@ -21,7 +21,9 @@
 // current tree would produce. That is the form to wire into CI.
 //
 // The output is deterministic: it carries no timestamp and changes only when
-// the tree's third-party content changes.
+// the tree's third-party content changes. It does not depend on the platform
+// of the machine that runs the generator either: what is linked into a program
+// is asked for every target of builder.json, not for the host.
 //
 // The file is named for the LICENSE prefix, not for looks: `go mod vendor`
 // selects metadata files by case-sensitive prefix (cmd/go, matchMetadata), so a
@@ -84,9 +86,12 @@ var sectionTitle = [numModSections]string{
 }
 
 var sectionIntro = [numModSections]string{
-	secLinked: "Everything below ends up in a binary that imports `modernc.org/sqlite`. " +
-		"This is the section that matters when you redistribute software built on this driver: " +
-		"the notices and license texts it points at are the ones you have to carry with you.",
+	secLinked: "Everything below ends up in a binary that imports `modernc.org/sqlite` on at least " +
+		"one of the targets the builders test. A component that is not linked on all of them, or only " +
+		"when an optional package is imported, has a note under the table saying so. " +
+		"This is the section that matters when you redistribute software built on this driver: of " +
+		"the notices and license texts it points at, the ones you have to carry with you are those of " +
+		"the components your target links.",
 	secTest: "Compiled into this repository's own tests only. It is not part of the library and " +
 		"does not reach a program that imports `modernc.org/sqlite`.",
 	secGraph: "Reachable in the module graph -- `go list -m all` reports them, and the Go module " +
@@ -216,6 +221,9 @@ var (
 	repoComps []*component
 	groups    []*licGroup
 	byMasked  = map[string]*licGroup{}
+
+	// allTargets is the GOOS/GOARCH pairs the components are classified for.
+	allTargets []string
 )
 
 // --------------------------------------------------------------------- go(1)
@@ -232,6 +240,50 @@ func run(args ...string) string {
 	}
 
 	return string(b)
+}
+
+// runEnv is run with env added to the environment. What env sets wins over
+// what the environment of the generator has, so its own GOOS and GOARCH do not
+// reach a command that names a target.
+func runEnv(env []string, args ...string) string {
+	cmd := exec.Command("go", args...)
+	cmd.Dir = root
+	cmd.Env = append(append(os.Environ(), "GOWORK=off"), env...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	b, err := cmd.Output()
+	if err != nil {
+		log.Fatalf("%s go %s: %v\n%s", strings.Join(env, " "), strings.Join(args, " "), err, stderr.String())
+	}
+
+	return string(b)
+}
+
+// targets returns the GOOS/GOARCH pairs the builders test, the targets
+// builder.json names in its "test" pattern.
+func targets() []string {
+	var cfg struct{ Test string }
+	if err := json.Unmarshal([]byte(mustRead(filepath.Join(root, "builder.json"))), &cfg); err != nil {
+		log.Fatalf("builder.json: %v", err)
+	}
+
+	re, err := regexp.Compile(cfg.Test)
+	if err != nil {
+		log.Fatalf("builder.json: test: %v", err)
+	}
+
+	var r []string
+	for _, v := range strings.Fields(run("tool", "dist", "list")) {
+		if re.MatchString(v) {
+			r = append(r, v)
+		}
+	}
+	if len(r) == 0 {
+		log.Fatalf("builder.json: test: %q matches no target", cfg.Test)
+	}
+
+	sort.Strings(r)
+	return r
 }
 
 type modJSON struct {
@@ -314,14 +366,152 @@ func download(mods []string) map[string]string {
 	}
 }
 
-func modSet(args ...string) map[string]bool {
+func modSet(env []string, args ...string) map[string]bool {
 	r := map[string]bool{}
-	for _, v := range strings.Split(run(args...), "\n") {
+	for _, v := range strings.Split(runEnv(env, args...), "\n") {
 		if v = strings.TrimSpace(v); v != "" {
 			r[v] = true
 		}
 	}
 	return r
+}
+
+// goListModules returns the modules that have a package in a program importing
+// this driver built for target, or, with test set, in the tests of this
+// repository built for it.
+func goListModules(target string, test bool) map[string]bool {
+	goos, goarch, _ := strings.Cut(target, "/")
+	// GOFLAGS is emptied: build tags in it change what a target links, and the
+	// documents describe the default build.
+	env := []string{"GOOS=" + goos, "GOARCH=" + goarch, "CGO_ENABLED=0", "GOFLAGS="}
+	const f = "{{if .Module}}{{.Module.Path}}{{end}}"
+	if test {
+		return modSet(env, "list", "-deps", "-test", "-f", f, "./...")
+	}
+
+	return modSet(env, "list", "-deps", "-f", f, ".")
+}
+
+// usage asks list about every target and returns, for each module, the targets
+// whose programs link it, and the modules some target compiles into this
+// repository's tests.
+//
+// A program for one target does not link what a program for another does:
+// modernc.org/libc imports different modules on linux than elsewhere. Asking
+// for the host alone made the documents say what is true of that one platform,
+// and made them differ with the machine that generated them.
+func usage(targets []string, list func(target string, test bool) map[string]bool) (linkedOn map[string]map[string]bool, tested map[string]bool) {
+	linkedOn = map[string]map[string]bool{}
+	tested = map[string]bool{}
+	for _, t := range targets {
+		for m := range list(t, false) {
+			if linkedOn[m] == nil {
+				linkedOn[m] = map[string]bool{}
+			}
+			linkedOn[m][t] = true
+		}
+		for m := range list(t, true) {
+			tested[m] = true
+		}
+	}
+	return linkedOn, tested
+}
+
+// sectionOf files a module by what the targets do with it: linked into a
+// program on at least one of them, else compiled into this repository's tests
+// on at least one, else in the module graph only.
+func sectionOf(linkedOn map[string]bool, tested bool) sectionID {
+	switch {
+	case len(linkedOn) != 0:
+		return secLinked
+	case tested:
+		return secTest
+	}
+	return secGraph
+}
+
+// linkedPhrase says on which of the targets in all a module is linked, given
+// the set on of those where it is: "on every target but linux", "only on
+// windows/386 and windows/arm64". It returns "" for a module linked on all of
+// them. Of the two ways to say it the one that names fewer things is used, and
+// an operating system stands for all of its targets.
+func linkedPhrase(on map[string]bool, all []string) string {
+	var in, out []string
+	for _, t := range all {
+		if on[t] {
+			in = append(in, t)
+		} else {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+
+	a, b := byOS(in, all), byOS(out, all)
+	if len(a) <= len(b) {
+		return "only on " + enumerate(a)
+	}
+
+	return "on every target but " + enumerate(b)
+}
+
+// byOS replaces, in a sorted list of targets, all the targets of an operating
+// system by its name when the list has every one of them that all has.
+func byOS(list, all []string) (r []string) {
+	n := map[string]int{}
+	for _, t := range all {
+		goos, _, _ := strings.Cut(t, "/")
+		n[goos]++
+	}
+	have := map[string]int{}
+	for _, t := range list {
+		goos, _, _ := strings.Cut(t, "/")
+		have[goos]++
+	}
+	seen := map[string]bool{}
+	for _, t := range list {
+		goos, _, _ := strings.Cut(t, "/")
+		switch {
+		case have[goos] != n[goos]:
+			r = append(r, t)
+		case !seen[goos]:
+			seen[goos] = true
+			r = append(r, goos)
+		}
+	}
+	return r
+}
+
+// moduleNote is the note of a module linked on some targets only, given the
+// phrase of linkedPhrase; "" for one linked on all of them.
+func moduleNote(on string) string {
+	if on == "" {
+		return ""
+	}
+
+	return "Linked " + on + "."
+}
+
+// inheritedNote is the note of an upstream reached through the notices of the
+// module owner, when that module is linked on some targets only.
+func inheritedNote(owner, on string) string {
+	if on == "" {
+		return ""
+	}
+
+	return "Reached through `" + owner + "`, which is linked " + on + "."
+}
+
+// enumerate joins a list as prose: "a", "a and b", "a, b and c".
+func enumerate(s []string) string {
+	switch len(s) {
+	case 0:
+		return ""
+	case 1:
+		return s[0]
+	}
+	return strings.Join(s[:len(s)-1], ", ") + " and " + s[len(s)-1]
 }
 
 // modDeps maps a module path to the module paths it requires directly. It is
@@ -576,8 +766,8 @@ func collect() {
 		}
 	}
 
-	linked := modSet("list", "-deps", "-f", "{{if .Module}}{{.Module.Path}}{{end}}", ".")
-	tested := modSet("list", "-deps", "-test", "-f", "{{if .Module}}{{.Module.Path}}{{end}}", "./...")
+	allTargets = targets()
+	linkedOn, tested := usage(allTargets, goListModules)
 	req := requirers()
 
 	for _, m := range mods {
@@ -589,12 +779,10 @@ func collect() {
 			log.Fatalf("%s@%s: not in the module cache", m.Path, m.Version)
 		}
 
-		sec := secGraph
-		switch {
-		case linked[m.Path]:
-			sec = secLinked
-		case tested[m.Path]:
-			sec = secTest
+		sec := sectionOf(linkedOn[m.Path], tested[m.Path])
+		on := ""
+		if sec == secLinked {
+			on = linkedPhrase(linkedOn[m.Path], allTargets)
 		}
 		c := &component{
 			name:    m.Path,
@@ -605,6 +793,7 @@ func collect() {
 			kind:    "module",
 			purl:    "pkg:golang/" + m.Path + "@" + m.Version,
 		}
+		c.note = moduleNote(on)
 		lic, not := scan(m.Dir)
 		for _, v := range lic {
 			c.files = append(c.files, newLicFile(filepath.ToSlash(v), m.Path, mustRead(filepath.Join(m.Dir, v))))
@@ -619,16 +808,19 @@ func collect() {
 			inh.parse()
 			inherits = append(inherits, inh)
 			// The upstreams reached through that module belong in the same
-			// section as the module itself: they are as linked as it is.
+			// section as the module itself: they are as linked as it is, and
+			// on the same targets at most.
 			for _, e := range inh.entries {
-				sections[sec] = append(sections[sec], &component{
+				ic := &component{
 					name: e.name,
 					url:  e.url,
 					via:  m.Path,
 					sec:  sec,
 					kind: "inherited",
 					inh:  e,
-				})
+				}
+				ic.note = inheritedNote(m.Path, on)
+				sections[sec] = append(sections[sec], ic)
 			}
 		}
 	}
@@ -868,6 +1060,11 @@ func generate() string {
 	if len(inherits) != 0 {
 		p("- [Appendix B: inherited third-party notices](#appendix-b-inherited-third-party-notices)")
 	}
+	p("")
+	p("%s", wrap(fmt.Sprintf("The classification is made for each of the %d targets the builders test, with "+
+		"`CGO_ENABLED=0`, and merged: a component is in section 1 if a program built for at least one of "+
+		"them links it, and in section 2 if none does and the tests of this repository built for at least "+
+		"one of them do. The targets: %s.", len(allTargets), strings.Join(allTargets, ", "))))
 	p("")
 	p("Every license text referenced by the tables is reproduced in full in Appendix A. Where")
 	p("several components share one text, it appears once, with every copyright notice that")

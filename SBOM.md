@@ -38,9 +38,9 @@ This is the field worth reading first, and the one a module list cannot fill in:
 
 | Components | CycloneDX `scope` | SPDX relationship | Meaning |
 | --- | --- | --- | --- |
-| 14 | `required` | `DEPENDS_ON` / `CONTAINS` | Linked into your binary. Their licenses are the ones you carry when you redistribute. |
+| 16 | `required` | `DEPENDS_ON` / `CONTAINS` | Linked into a program that imports this driver, on at least one of the targets the builders test. The notes under the first table of the inventory say which components are not linked on all of them, or only with an optional package. The licenses of those your target links are the ones you carry when you redistribute. |
 | 2 | `optional` | `TEST_DEPENDENCY_OF` | Compiled into this repository's own tests only. Never reaches your program. |
-| 17 | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |
+| 15 | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |
 | 1 | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |
 
 The distinction is not academic. The only copyleft-adjacent license anywhere in this
@@ -61,18 +61,28 @@ embedded in both JSON documents as well.
 | --- | --- | --- | --- |
 | github.com/dustin/go-humanize | v1.1.0 | `MIT` | `pkg:golang/github.com/dustin/go-humanize@v1.1.0` |
 | github.com/google/uuid | v1.6.0 | `BSD-3-Clause` | `pkg:golang/github.com/google/uuid@v1.6.0` |
+| github.com/mattn/go-isatty | v0.0.24 | `MIT` | `pkg:golang/github.com/mattn/go-isatty@v0.0.24` |
+| github.com/ncruces/go-strftime | v1.1.0 | `MIT` | `pkg:golang/github.com/ncruces/go-strftime@v1.1.0` |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | `BSD-3-Clause` | `pkg:golang/github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec` |
 | Go | -- | `BSD-3-Clause` | -- |
 | go-netdb | -- | `MIT` | -- |
 | golang.org/x/sys | v0.49.0 | `BSD-3-Clause` | `pkg:golang/golang.org/x/sys@v0.49.0` |
 | modernc.org/libc | v1.80.1 | `BSD-3-Clause` | `pkg:golang/modernc.org/libc@v1.80.1` |
 | modernc.org/mathutil | v1.7.1 | `BSD-3-Clause` | `pkg:golang/modernc.org/mathutil@v1.7.1` |
-| modernc.org/memory | v1.12.1 | `BSD-3-Clause AND LicenseRef-L5` | `pkg:golang/modernc.org/memory@v1.12.1` |
+| modernc.org/memory | v1.12.1 | `BSD-3-Clause AND LicenseRef-L7` | `pkg:golang/modernc.org/memory@v1.12.1` |
 | musl libc | -- | `MIT` | -- |
 | NixOS/nixpkgs | -- | `MIT` | -- |
 | SQLite | 3.54.1 | `LicenseRef-SQLite-PublicDomain` | `pkg:generic/sqlite@3.54.1` |
 | SQLite `test_demovfs.c` | -- | `LicenseRef-SQLite-PublicDomain` | -- |
 | sqlite-vec | v0.1.9 | `MIT` | `pkg:github/asg017/sqlite-vec@v0.1.9` |
+
+- **github.com/google/uuid** -- Linked on every target but windows.
+- **github.com/mattn/go-isatty** -- Linked on every target but linux.
+- **github.com/ncruces/go-strftime** -- Linked on every target but linux.
+- **github.com/remyoudompheng/bigfft** -- Linked on every target but linux/loong64 and linux/riscv64.
+- **SQLite** -- The SQLite C amalgamation, translated to Go by `modernc.org/ccgo`. Local copy of the upstream dedication: `LICENSE-SQLITE`.
+- **SQLite `test_demovfs.c`** -- Starting point of the Go-fs VFS bridge, linked only when `modernc.org/sqlite/vfs` is imported. Carries SQLite's own copyright disclaimer.
+- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Local copy: `LICENSE-SQLITE_VEC`.
 
 ### 2. Components used only by the test suite
 
@@ -88,8 +98,6 @@ embedded in both JSON documents as well.
 | github.com/chzyer/readline | v1.5.1 | `MIT` | `pkg:golang/github.com/chzyer/readline@v1.5.1` |
 | github.com/hashicorp/golang-lru/v2 | v2.0.7 | `MPL-2.0 AND BSD-3-Clause` | `pkg:golang/github.com/hashicorp/golang-lru/v2@v2.0.7` |
 | github.com/ianlancetaylor/demangle | v0.0.0-20250417193237-f615e6bd150b | `BSD-3-Clause` | `pkg:golang/github.com/ianlancetaylor/demangle@v0.0.0-20250417193237-f615e6bd150b` |
-| github.com/mattn/go-isatty | v0.0.24 | `MIT` | `pkg:golang/github.com/mattn/go-isatty@v0.0.24` |
-| github.com/ncruces/go-strftime | v1.1.0 | `MIT` | `pkg:golang/github.com/ncruces/go-strftime@v1.1.0` |
 | golang.org/x/mod | v0.42.0 | `BSD-3-Clause` | `pkg:golang/golang.org/x/mod@v0.42.0` |
 | golang.org/x/sync | v0.24.0 | `BSD-3-Clause` | `pkg:golang/golang.org/x/sync@v0.24.0` |
 | golang.org/x/tools | v0.52.0 | `BSD-3-Clause` | `pkg:golang/golang.org/x/tools@v0.52.0` |
