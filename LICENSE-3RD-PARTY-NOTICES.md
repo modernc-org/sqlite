@@ -14,14 +14,17 @@ notices the Go files contain and where. It does not say what the code around a n
 contributes to a program, nor what, if anything, a notice requires of you.
 
 Each notice is listed once, verbatim as the whole comment that holds it, with the
-targets that compile a file carrying it ("none" if only files no target compiles do),
-the packages whose directories have such a file, and the file its text was taken from:
-of the files that have it, the one whose path sorts first. Paths are relative to the
-module root; those starting with `modernc.org/libc/` are in that module. A notice is
-filed under what its SPDX line says, if it has one, and every license read from its text
-that the SPDX line does not cover; each entry says which is which. Labels are a reading
-aid, the text is what counts. A notice's identifier is derived from its text from the
-first line that holds a notice on, so it stays the same as long as that text does.
+comment above it if that one mentions a copyright or license and ends with a colon, such
+as "the original LICENSE file reproduced below:", and with the targets that compile a
+file carrying it ("none" if only files no target compiles do), the packages whose
+directories have such a file, and the file its text was taken from: of the files that
+have it, the one whose path sorts first. Paths are relative to the module root; those
+starting with `modernc.org/libc/` are in that module. A notice is filed under what its
+SPDX lines say, if it has any, and every license read from its text that they do not
+cover; each entry says which is which. Labels are a reading aid, the text is what
+counts. A notice's identifier is derived from its text, starting at its first line that
+mentions a copyright, a license or the public domain, or at the lines naming an author
+right above that one, so it stays the same as long as that text does.
 
 Targets, and what "all" below stands for: darwin/amd64, darwin/arm64, freebsd/386,
 freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, linux/386, linux/amd64,
@@ -51,7 +54,8 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
 - [CDDL, no version given](#license-cddl-no-version-given): 8
 - [CDDL-1.0](#license-cddl-10): 19
 - [GPL-2.0 WITH Linux-syscall-note](#license-gpl-20-with-linux-syscall-note): 12
-- [GPL-2.0+ WITH Linux-syscall-note](#license-gpl-20-plus-with-linux-syscall-note): 6
+- [GPL-2.0+ WITH Linux-syscall-note](#license-gpl-20-plus-with-linux-syscall-note): 5
+- [GPL-2.0+ WITH Linux-syscall-note + GPL-2.0 WITH Linux-syscall-note](#license-gpl-20-plus-with-linux-syscall-note-plus-gpl-20-with-linux-syscall-note): 1
 - [GPL-2.0-only WITH Linux-syscall-note](#license-gpl-20-only-with-linux-syscall-note): 1
 - [GPL-2.0-or-later](#license-gpl-20-or-later): 1
 - [GPL-3.0-or-later WITH GCC-exception-3.1](#license-gpl-30-or-later-with-gcc-exception-31): 15
@@ -59,10 +63,10 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
 - [Linux-man-pages-copyleft](#license-linux-man-pages-copyleft): 1
 - [MIT](#license-mit): 3
 - [MIT + public domain](#license-mit-plus-public-domain): 1
-- [copyright notice only](#license-copyright-notice-only): 64
-- [no license recognized](#license-no-license-recognized): 2
+- [copyright notice only](#license-copyright-notice-only): 49
+- [no license recognized](#license-no-license-recognized): 1
 - [permission notice: use, copy, modify, distribute](#license-permission-notice-use-copy-modify-distribute): 2
-- [public domain](#license-public-domain): 14
+- [public domain](#license-public-domain): 16
 
 <a id="license-bsd-3-clause-and-isc-plus-permission-notice-use-copy-modify-distribute"></a>
 
@@ -13500,40 +13504,6 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
 // 2 of the License, or (at your option) any later version.
 ```
 
-<a id="H-a0b06ff3"></a>
-
-### H-a0b06ff3
-
-- License: from its SPDX line
-- Targets: none
-- Packages: `modernc.org/libc/signal`
-- Text from: `modernc.org/libc/signal/signal_linux_ppc64le.go`
-
-```text
-// SPDX-License-Identifier: GPL-2.0+ WITH Linux-syscall-note
-// Copyright (C) 2001 PPC64 Team, IBM Corp
-//
-// This struct defines the way the registers are stored on the
-// kernel stack during a system call or other kernel entry.
-//
-// this should only contain __volatile__ regs
-// since we can keep non-volatile in the thread_struct
-// should set this up when only volatiles are saved
-// by intr code.
-//
-// Since this is going on the stack, *CARE MUST BE TAKEN* to insure
-// that the overall structure is a multiple of 16 bytes in length.
-//
-// Note that the offsets of the fields in this struct correspond with
-// the PT_* values below.  This simplifies arch/powerpc/kernel/ptrace.c.
-//
-// This program is free software; you can redistribute it and/or
-// modify it under the terms of the GNU General Public License
-// as published by the Free Software Foundation; either version
-// 2 of the License, or (at your option) any later version.
-// SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note
-```
-
 <a id="H-2fa99c8c"></a>
 
 ### H-2fa99c8c
@@ -13574,6 +13544,44 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
 // modify it under the terms of the GNU General Public License
 // as published by the Free Software Foundation; either version
 // 2 of the License, or (at your option) any later version.
+```
+
+<a id="license-gpl-20-plus-with-linux-syscall-note-plus-gpl-20-with-linux-syscall-note"></a>
+
+## GPL-2.0+ WITH Linux-syscall-note + GPL-2.0 WITH Linux-syscall-note
+
+<a id="H-a0b06ff3"></a>
+
+### H-a0b06ff3
+
+- License: from its SPDX lines
+- Targets: none
+- Packages: `modernc.org/libc/signal`
+- Text from: `modernc.org/libc/signal/signal_linux_ppc64le.go`
+
+```text
+// SPDX-License-Identifier: GPL-2.0+ WITH Linux-syscall-note
+// Copyright (C) 2001 PPC64 Team, IBM Corp
+//
+// This struct defines the way the registers are stored on the
+// kernel stack during a system call or other kernel entry.
+//
+// this should only contain __volatile__ regs
+// since we can keep non-volatile in the thread_struct
+// should set this up when only volatiles are saved
+// by intr code.
+//
+// Since this is going on the stack, *CARE MUST BE TAKEN* to insure
+// that the overall structure is a multiple of 16 bytes in length.
+//
+// Note that the offsets of the fields in this struct correspond with
+// the PT_* values below.  This simplifies arch/powerpc/kernel/ptrace.c.
+//
+// This program is free software; you can redistribute it and/or
+// modify it under the terms of the GNU General Public License
+// as published by the Free Software Foundation; either version
+// 2 of the License, or (at your option) any later version.
+// SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note
 ```
 
 <a id="license-gpl-20-only-with-linux-syscall-note"></a>
@@ -16967,9 +16975,9 @@ see the files COPYING3 and COPYING.RUNTIME respectively.  If not, see
 
 ## MIT
 
-<a id="H-d97e307a"></a>
+<a id="H-12aebeb7"></a>
 
-### H-d97e307a
+### H-12aebeb7
 
 - License: read from the text, which has no SPDX line
 - Targets: all
@@ -16977,6 +16985,10 @@ see the files COPYING3 and COPYING.RUNTIME respectively.  If not, see
 - Text from: `modernc.org/libc/int128.go`
 
 ```text
+// Some code is copied and adjusted from
+// https://github.com/lukechampine/uint128, the original LICENSE file
+// reproduced below in full as of 2021-01-19:
+
 /*
 The MIT License (MIT)
 
@@ -17279,206 +17291,11 @@ THE SOFTWARE.
 
 ## copyright notice only
 
-<a id="H-4bfb1bfa"></a>
-
-### H-4bfb1bfa
-
-- License: the text states no license
-- Targets: darwin/amd64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_darwin_amd64.go`
-
-```text
-// Code generated by 'ccgo -D__environ=environ -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6 -hide isascii,isspace,tolower,toupper -nostdinc -nostdlib -o ../musl_darwin_amd64.go -pkgname libc -static-locals-prefix _s -Iarch/x86_64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../darwin/table.c src/env/putenv.c src/env/setenv.c src/env/unsetenv.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/locale/localeconv.c src/math/__fpclassify.c src/math/__fpclassifyf.c src/math/__fpclassifyl.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/nanf.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/prng/rand_r.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strchrnul.c src/string/strdup.c src/string/strlcat.c src/string/strlcpy.c src/string/strncasecmp.c src/string/strncat.c src/string/strnlen.c src/string/strspn.c src/string/strtok.c', DO NOT EDIT.
-```
-
-<a id="H-d52a50d4"></a>
-
-### H-d52a50d4
-
-- License: the text states no license
-- Targets: darwin/arm64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_darwin_arm64.go`
-
-```text
-// Code generated by 'ccgo -D__environ=environ -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6 -hide isascii,isspace,tolower,toupper -nostdinc -nostdlib -o ../musl_darwin_arm64.go -pkgname libc -static-locals-prefix _s -Iarch/aarch64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../darwin/table.c src/env/putenv.c src/env/setenv.c src/env/unsetenv.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/locale/localeconv.c src/math/__fpclassify.c src/math/__fpclassifyf.c src/math/__fpclassifyl.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/nanf.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/prng/rand_r.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strchrnul.c src/string/strdup.c src/string/strlcat.c src/string/strlcpy.c src/string/strncasecmp.c src/string/strncat.c src/string/strnlen.c src/string/strspn.c src/string/strtok.c', DO NOT EDIT.
-```
-
-<a id="H-2ae5fdeb"></a>
-
-### H-2ae5fdeb
-
-- License: the text states no license
-- Targets: windows/386
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_windows_386.go`
-
-```text
-// Code generated by 'ccgo -D__environ=environ -export-externs X -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6 -nostdinc -nostdlib -o ../musl_windows_386.go -pkgname libc -static-locals-prefix _s -Iarch/i386 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isxdigit.c src/env/putenv.c src/env/setenv.c src/env/unsetenv.c src/multibyte/wcrtomb.c src/multibyte/wcsrtombs.c src/multibyte/wcstombs.c src/string/strchrnul.c src/string/strdup.c', DO NOT EDIT.
-```
-
-<a id="H-c0a7f6de"></a>
-
-### H-c0a7f6de
-
-- License: the text states no license
-- Targets: windows/amd64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_windows_amd64.go`
-
-```text
-// Code generated by 'ccgo -D__environ=environ -export-externs X -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6 -nostdinc -nostdlib -o ../musl_windows_amd64.go -pkgname libc -static-locals-prefix _s -Iarch\x86_64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isxdigit.c src/env/putenv.c src/env/setenv.c src/env/unsetenv.c src/multibyte/wcrtomb.c src/multibyte/wcsrtombs.c src/multibyte/wcstombs.c src/stdlib/bsearch.c src/string/strchrnul.c src/string/strdup.c', DO NOT EDIT.
-```
-
-<a id="H-a020128f"></a>
-
-### H-a020128f
-
-- License: the text states no license
-- Targets: windows/arm64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_windows_arm64.go`
-
-```text
-// Code generated by 'ccgo -D__environ=environ -export-externs X -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6 -nostdinc -nostdlib -o ../musl_windows_arm64.go -pkgname libc -static-locals-prefix _s -Iarch\aarch64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isxdigit.c src/env/putenv.c src/env/setenv.c src/env/unsetenv.c src/multibyte/wcrtomb.c src/multibyte/wcsrtombs.c src/multibyte/wcstombs.c src/stdlib/bsearch.c src/string/strchrnul.c src/string/strdup.c', DO NOT EDIT.
-```
-
-<a id="H-20279563"></a>
-
-### H-20279563
-
-- License: the text states no license
-- Targets: freebsd/386
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_freebsd_386.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_freebsd_386.go -pkgname libc -static-locals-prefix _s -Iarch/i386 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../freebsd/table.cpp.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isupper.c src/ctype/isxdigit.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-74de10e6"></a>
-
-### H-74de10e6
-
-- License: the text states no license
-- Targets: freebsd/amd64, freebsd/arm64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_freebsd_amd64.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_freebsd_amd64.go -pkgname libc -static-locals-prefix _s -Iarch/x86_64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../freebsd/table.cpp.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isupper.c src/ctype/isxdigit.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-e51552e7"></a>
-
-### H-e51552e7
-
-- License: the text states no license
-- Targets: freebsd/arm
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_freebsd_arm.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_freebsd_arm.go -pkgname libc -static-locals-prefix _s -Iarch/arm -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../freebsd/table.cpp.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isupper.c src/ctype/isxdigit.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-7e2a1fbc"></a>
-
-### H-7e2a1fbc
-
-- License: the text states no license
-- Targets: netbsd/amd64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_netbsd_amd64.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_netbsd_amd64.go -pkgname libc -static-locals-prefix _s -Iarch/x86_64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../netbsd/ctype_.cpp.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/isprint.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-360566b1"></a>
-
-### H-360566b1
-
-- License: the text states no license
-- Targets: none
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_netbsd_arm.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_netbsd_arm.go -pkgname libc -static-locals-prefix _s -Iarch/arm -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../netbsd/ctype_.cpp.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/isprint.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-0c7a52f3"></a>
-
-### H-0c7a52f3
-
-- License: the text states no license
-- Targets: none
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_openbsd_386.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_openbsd_386.go -pkgname libc -static-locals-prefix _s -Iarch/i386 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../openbsd/ctype_.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isupper.c src/ctype/isxdigit.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-331c366e"></a>
-
-### H-331c366e
-
-- License: the text states no license
-- Targets: openbsd/amd64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_openbsd_amd64.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_openbsd_amd64.go -pkgname libc -static-locals-prefix _s -Iarch/x86_64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../openbsd/ctype_.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isupper.c src/ctype/isxdigit.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-1e85b7d8"></a>
-
-### H-1e85b7d8
-
-- License: the text states no license
-- Targets: openbsd/arm64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_openbsd_arm64.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -export-fields F -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6,getnameinfo,gethostbyaddr_r, -nostdinc -nostdlib -o ../musl_openbsd_arm64.go -pkgname libc -static-locals-prefix _s -Iarch/aarch64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c ../openbsd/ctype_.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isspace.c src/ctype/isupper.c src/ctype/isxdigit.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/stdio/__toread.c src/stdio/__uflow.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strnlen.c src/string/strspn.c', DO NOT EDIT.
-```
-
-<a id="H-c3050fc0"></a>
-
-### H-c3050fc0
-
-- License: the text states no license
-- Targets: illumos/amd64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_illumos_amd64.go`
-
-```text
-// Code generated by 'ccgo -export-externs X -hide __syscall0,__syscall1,__syscall2,__syscall3,__syscall4,__syscall5,__syscall6 -nostdinc -nostdlib -o ../musl_linux_amd64.go -pkgname libc -static-locals-prefix _s -Iarch/x86_64 -Iarch/generic -Iobj/src/internal -Isrc/include -Isrc/internal -Iobj/include -Iinclude copyright.c src/ctype/__ctype_b_loc.c src/ctype/isalnum.c src/ctype/isalpha.c src/ctype/isdigit.c src/ctype/islower.c src/ctype/isprint.c src/ctype/isupper.c src/ctype/isxdigit.c src/dirent/closedir.c src/dirent/opendir.c src/dirent/readdir.c src/internal/floatscan.c src/internal/intscan.c src/internal/shgetc.c src/locale/localeconv.c src/math/__fpclassify.c src/math/__fpclassifyf.c src/math/__fpclassifyl.c src/math/copysignl.c src/math/fabsl.c src/math/fmodl.c src/math/nanf.c src/math/rint.c src/math/scalbn.c src/math/scalbnl.c src/multibyte/internal.c src/multibyte/mbrtowc.c src/multibyte/mbsinit.c src/network/freeaddrinfo.c src/network/getaddrinfo.c src/network/gethostbyaddr.c src/network/gethostbyaddr_r.c src/network/gethostbyname.c src/network/gethostbyname2.c src/network/gethostbyname2_r.c src/network/gethostbyname_r.c src/network/getnameinfo.c src/network/h_errno.c src/network/inet_aton.c src/network/inet_ntop.c src/network/inet_pton.c src/network/lookup_ipliteral.c src/network/lookup_name.c src/network/lookup_serv.c src/prng/rand_r.c src/stdio/__lockfile.c src/stdio/__toread.c src/stdio/__uflow.c src/stdio/sscanf.c src/stdio/vfscanf.c src/stdio/vsscanf.c src/stdlib/bsearch.c src/stdlib/strtod.c src/stdlib/strtol.c src/string/strdup.c src/string/strlcat.c src/string/strlcpy.c src/string/strncasecmp.c src/string/strncat.c src/string/strnlen.c src/string/strspn.c src/string/strtok.c src/thread/pthread_attr_get.c src/thread/pthread_attr_setdetachstate.c src/thread/pthread_mutex_lock.c src/thread/pthread_mutexattr_destroy.c src/thread/pthread_mutexattr_init.c src/thread/pthread_mutexattr_settype.c', DO NOT EDIT.
-```
-
-<a id="H-62ed31f1"></a>
-
-### H-62ed31f1
-
-- License: the text states no license
-- Targets: darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_darwin_amd64.go`
-
-```text
-/* copyright.c:194:1: */
-```
-
 <a id="H-2bd74b31"></a>
 
 ### H-2bd74b31
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17493,7 +17310,7 @@ THE SOFTWARE.
 
 ### H-c7bea465
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17507,7 +17324,7 @@ THE SOFTWARE.
 
 ### H-82f322a1
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/poll`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/unistd`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17521,7 +17338,7 @@ THE SOFTWARE.
 
 ### H-fa840924
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17534,7 +17351,7 @@ THE SOFTWARE.
 
 ### H-06469424
 
-- License: the text states no license
+- License: the text names no license
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_darwin_arm64.go`
@@ -17547,7 +17364,7 @@ THE SOFTWARE.
 
 ### H-0afeb2e5
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17560,7 +17377,7 @@ THE SOFTWARE.
 
 ### H-9d18d8ca
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17574,7 +17391,7 @@ THE SOFTWARE.
 
 ### H-0864f33e
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17589,7 +17406,7 @@ THE SOFTWARE.
 
 ### H-01b88089
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17607,7 +17424,7 @@ THE SOFTWARE.
 
 ### H-c89ca878
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17625,7 +17442,7 @@ THE SOFTWARE.
 
 ### H-ff6486e7
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17643,7 +17460,7 @@ THE SOFTWARE.
 
 ### H-5151b9b2
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/pthread`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17659,7 +17476,7 @@ THE SOFTWARE.
 
 ### H-72a51dae
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17679,7 +17496,7 @@ THE SOFTWARE.
 
 ### H-bba87d8e
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17697,7 +17514,7 @@ THE SOFTWARE.
 
 ### H-e61838f6
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17714,7 +17531,7 @@ THE SOFTWARE.
 
 ### H-d6881aa0
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17727,7 +17544,7 @@ THE SOFTWARE.
 
 ### H-966f6190
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17746,7 +17563,7 @@ THE SOFTWARE.
 
 ### H-7f85c52e
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fts`, `modernc.org/libc/sys/stat`
 - Text from: `modernc.org/libc/fts/fts_illumos_amd64.go`
@@ -17761,7 +17578,7 @@ THE SOFTWARE.
 
 ### H-e5a4dc13
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fts`, `modernc.org/libc/sys/stat`
 - Text from: `modernc.org/libc/fts/fts_illumos_amd64.go`
@@ -17775,7 +17592,7 @@ THE SOFTWARE.
 
 ### H-3948818b
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/grp`, `modernc.org/libc/poll`, `modernc.org/libc/pwd`, `modernc.org/libc/stdio`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/grp/grp_illumos_amd64.go`
@@ -17789,7 +17606,7 @@ THE SOFTWARE.
 
 ### H-8c4fe250
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/grp`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/wctype`, `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -17807,7 +17624,7 @@ THE SOFTWARE.
 
 ### H-5e4546b3
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/grp`
 - Text from: `modernc.org/libc/grp/grp_illumos_amd64.go`
@@ -17825,7 +17642,7 @@ THE SOFTWARE.
 
 ### H-551628dc
 
-- License: the text states no license
+- License: the text names no license
 - Targets: darwin/amd64, darwin/arm64
 - Packages: `modernc.org/libc/grp`
 - Text from: `modernc.org/libc/grp/grp_darwin_amd64.go`
@@ -17838,7 +17655,7 @@ THE SOFTWARE.
 
 ### H-3f0b79cf
 
-- License: the text states no license
+- License: the text names no license
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/limits`
 - Text from: `modernc.org/libc/limits/limits_darwin_arm64.go`
@@ -17851,7 +17668,7 @@ THE SOFTWARE.
 
 ### H-9008683d
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/limits`
 - Text from: `modernc.org/libc/limits/limits_illumos_amd64.go`
@@ -17869,7 +17686,7 @@ THE SOFTWARE.
 
 ### H-b81a4d97
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/sys/socket`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17883,7 +17700,7 @@ THE SOFTWARE.
 
 ### H-4f4e9cb4
 
-- License: the text states no license
+- License: the text names no license
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_darwin_arm64.go`
@@ -17896,7 +17713,7 @@ THE SOFTWARE.
 
 ### H-1ddaf5c7
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/sys/socket`, `modernc.org/libc/unistd`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17909,7 +17726,7 @@ THE SOFTWARE.
 
 ### H-519b1eb3
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17922,7 +17739,7 @@ THE SOFTWARE.
 
 ### H-1fef8195
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/sys/socket`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17936,7 +17753,7 @@ THE SOFTWARE.
 
 ### H-163f5247
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/poll`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17952,7 +17769,7 @@ THE SOFTWARE.
 
 ### H-d55beea7
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17969,7 +17786,7 @@ THE SOFTWARE.
 
 ### H-d4fa432a
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17985,7 +17802,7 @@ THE SOFTWARE.
 
 ### H-e816040b
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/poll`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17998,7 +17815,7 @@ THE SOFTWARE.
 
 ### H-5c8dc404
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/poll`, `modernc.org/libc/signal`
 - Text from: `modernc.org/libc/poll/poll_illumos_amd64.go`
@@ -18013,7 +17830,7 @@ THE SOFTWARE.
 
 ### H-c04d8e7f
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/pthread`
 - Text from: `modernc.org/libc/pthread/pthread_illumos_amd64.go`
@@ -18031,7 +17848,7 @@ THE SOFTWARE.
 
 ### H-9d8fb41c
 
-- License: the text states no license
+- License: the text names no license
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/signal`, `modernc.org/libc/stdlib`
 - Text from: `modernc.org/libc/signal/signal_darwin_arm64.go`
@@ -18046,7 +17863,7 @@ THE SOFTWARE.
 
 ### H-a3762dc3
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/termios`
 - Text from: `modernc.org/libc/termios/termios_illumos_amd64.go`
@@ -18061,7 +17878,7 @@ THE SOFTWARE.
 
 ### H-cbd694f1
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/unistd`
 - Text from: `modernc.org/libc/unistd/unistd_illumos_amd64.go`
@@ -18078,7 +17895,7 @@ THE SOFTWARE.
 
 ### H-265f351b
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/uuid/uuid/uuid_illumos_amd64.go`
@@ -18091,7 +17908,7 @@ THE SOFTWARE.
 
 ### H-e42ba9fe
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/uuid/uuid/uuid_illumos_amd64.go`
@@ -18106,7 +17923,7 @@ THE SOFTWARE.
 
 ### H-4efe2af8
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -18120,7 +17937,7 @@ THE SOFTWARE.
 
 ### H-77ac1687
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -18136,7 +17953,7 @@ THE SOFTWARE.
 
 ### H-fa0ee2b5
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -18153,7 +17970,7 @@ THE SOFTWARE.
 
 ### H-0e442ced
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -18169,7 +17986,7 @@ THE SOFTWARE.
 
 ### H-4073dcf7
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18185,7 +18002,7 @@ THE SOFTWARE.
 
 ### H-8555f64d
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18200,7 +18017,7 @@ THE SOFTWARE.
 
 ### H-842f4027
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18220,7 +18037,7 @@ THE SOFTWARE.
 
 ### H-24e1b5c2
 
-- License: the text states no license
+- License: the text names no license
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18234,21 +18051,6 @@ THE SOFTWARE.
 <a id="license-no-license-recognized"></a>
 
 ## no license recognized
-
-<a id="H-c65fed2d"></a>
-
-### H-c65fed2d
-
-- License: see the text
-- Targets: all
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/int128.go`
-
-```text
-// Some code is copied and adjusted from
-// https://github.com/lukechampine/uint128, the original LICENSE file
-// reproduced below in full as of 2021-01-19:
-```
 
 <a id="H-c36e05af"></a>
 
@@ -18377,39 +18179,6 @@ THE SOFTWARE.
  */
 ```
 
-<a id="H-31472f07"></a>
-
-### H-31472f07
-
-- License: read from the text, which has no SPDX line
-- Targets: netbsd/amd64, openbsd/amd64, openbsd/arm64
-- Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid`, `modernc.org/libc/wctype`
-- Text from: `modernc.org/libc/fcntl/fcntl_openbsd_386.go`
-
-```text
-// Written by J.T. Conklin <jtc@wimsey.com> 01/17/95.
-// Public domain.
-```
-
-<a id="H-7a82d00e"></a>
-
-### H-7a82d00e
-
-- License: read from the text, which has no SPDX line
-- Targets: netbsd/amd64
-- Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/uuid`, `modernc.org/libc/wctype`
-- Text from: `modernc.org/libc/fcntl/fcntl_netbsd_amd64.go`
-
-```text
-// Written by Klaus Klein <kleink@NetBSD.org>, February 2, 1998.
-// Public domain.
-//
-// NOTE: Do not protect this header against multiple inclusion.  Doing
-// so can have subtle side-effects due to header file inclusion order
-// and testing of e.g. _POSIX_SOURCE vs. _POSIX_C_SOURCE.  Instead,
-// protect each CPP macro that we want to supply.
-```
-
 <a id="H-2cc2df17"></a>
 
 ### H-2cc2df17
@@ -18445,6 +18214,39 @@ THE SOFTWARE.
 // $FreeBSD$
 ```
 
+<a id="H-9d0bf73d"></a>
+
+### H-9d0bf73d
+
+- License: read from the text, which has no SPDX line
+- Targets: openbsd/amd64
+- Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid`, `modernc.org/libc/wctype`
+- Text from: `modernc.org/libc/fcntl/fcntl_openbsd_386.go`
+
+```text
+// Written by J.T. Conklin <jtc@wimsey.com> 01/17/95.
+// Public domain.
+```
+
+<a id="H-9534293d"></a>
+
+### H-9534293d
+
+- License: read from the text, which has no SPDX line
+- Targets: netbsd/amd64
+- Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/uuid`, `modernc.org/libc/wctype`
+- Text from: `modernc.org/libc/fcntl/fcntl_netbsd_amd64.go`
+
+```text
+// Written by Klaus Klein <kleink@NetBSD.org>, February 2, 1998.
+// Public domain.
+//
+// NOTE: Do not protect this header against multiple inclusion.  Doing
+// so can have subtle side-effects due to header file inclusion order
+// and testing of e.g. _POSIX_SOURCE vs. _POSIX_C_SOURCE.  Instead,
+// protect each CPP macro that we want to supply.
+```
+
 <a id="H-10e62506"></a>
 
 ### H-10e62506
@@ -18456,6 +18258,48 @@ THE SOFTWARE.
 
 ```text
 // Written by Manuel Bouyer. Public domain
+```
+
+<a id="H-57256659"></a>
+
+### H-57256659
+
+- License: read from the text, which has no SPDX line
+- Targets: netbsd/amd64
+- Packages: `modernc.org/libc/fts`, `modernc.org/libc/pthread`, `modernc.org/libc/stdio`, `modernc.org/libc/sys/stat`, `modernc.org/libc/time`
+- Text from: `modernc.org/libc/fts/fts_netbsd_amd64.go`
+
+```text
+// Written by Klaus Klein <kleink@NetBSD.org>, December 22, 1999.
+// Public domain.
+```
+
+<a id="H-9606fab5"></a>
+
+### H-9606fab5
+
+- License: read from the text, which has no SPDX line
+- Targets: openbsd/amd64, openbsd/arm64
+- Packages: `modernc.org/libc/fts`, `modernc.org/libc/pthread`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/stat`, `modernc.org/libc/time`, `modernc.org/libc/unistd`
+- Text from: `modernc.org/libc/fts/fts_openbsd_386.go`
+
+```text
+// Written by Todd C. Miller, September 9, 2016
+// Public domain.
+```
+
+<a id="H-2f14938e"></a>
+
+### H-2f14938e
+
+- License: read from the text, which has no SPDX line
+- Targets: openbsd/amd64, openbsd/arm64
+- Packages: `modernc.org/libc/langinfo`
+- Text from: `modernc.org/libc/langinfo/langinfo_openbsd_386.go`
+
+```text
+// Written by J.T. Conklin <jtc@netbsd.org>
+// Public domain.
 ```
 
 <a id="H-f12aae9f"></a>
@@ -18528,80 +18372,4 @@ THE SOFTWARE.
 ** library, though the implementation here has enhancements to support
 ** SQLite.
  */
-```
-
-<a id="H-0aa73400"></a>
-
-### H-0aa73400
-
-- License: read from the text, which has no SPDX line
-- Targets: all
-- Packages: `modernc.org/sqlite/vec`
-- Text from: `vec/patches.go`
-
-```text
-// Package vec bundles sqlite-vec, the vector search extension for SQLite, in
-// the same CGo-free form as the rest of this module. The bundled version is
-// v0.1.9; see https://github.com/asg017/sqlite-vec for the extension's own
-// documentation.
-//
-// The package exports no API. Import it for its side effect, which installs
-// the extension with sqlite3_auto_extension so that every connection opened
-// afterwards has it loaded:
-//
-//	import (
-//		"database/sql"
-//
-//		_ "modernc.org/sqlite"
-//		_ "modernc.org/sqlite/vec"
-//	)
-//
-// The vec0 virtual table module and the vec_* SQL functions are then
-// available:
-//
-//	CREATE VIRTUAL TABLE vec_examples USING vec0(embedding float[8])
-//
-// Importing this package rules out [modernc.org/sqlite.RegisterPageCache].
-// sqlite3_auto_extension initializes SQLite, which then refuses the page
-// cache configuration, and this package's init runs before any code in a
-// package importing it.
-//
-// # Vector BLOB Encoding
-//
-// A vec0 float[N] column accepts vectors as JSON text or as a compact BLOB
-// of IEEE 754 float32 values in the machine's native byte order (4 bytes
-// per dimension). Passing a []byte BLOB avoids JSON encoding and parsing
-// overhead and can be built with encoding/binary and math from the standard
-// library:
-//
-//	func encodeFloat32(v []float32) []byte {
-//		b := make([]byte, len(v)*4)
-//		for i, x := range v {
-//			binary.NativeEndian.PutUint32(b[i*4:], math.Float32bits(x))
-//		}
-//		return b
-//	}
-//
-// # KNN Queries with JOIN
-//
-// For standalone KNN queries, sqlite-vec derives k from the query's LIMIT
-// clause. When joining a vec0 table with another table, SQLite's query
-// planner cannot push a top-level LIMIT down to the virtual table and the
-// query fails with "A LIMIT or 'k = ?' constraint is required on vec0 knn
-// queries.", so specify k explicitly with an AND v.k = ? predicate instead:
-//
-//	SELECT d.id, d.title, v.distance
-//	FROM vec_examples v
-//	JOIN documents d ON d.id = v.rowid
-//	WHERE v.embedding MATCH ? AND v.k = ?
-//	ORDER BY v.distance
-//
-// # License
-//
-// sqlite-vec is Copyright (c) 2024 Alex Garcia and is dual-licensed Apache-2.0
-// OR MIT; it is used here under the MIT license. That is a different license
-// from the rest of this module -- SQLite itself is public domain and this
-// module's own code is BSD-3-Clause -- and the MIT notice must accompany
-// redistribution of the sources in this package. It travels with them as
-// LICENSE-SQLITE_VEC in the module root.
 ```

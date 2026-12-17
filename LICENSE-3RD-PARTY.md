@@ -154,16 +154,21 @@ Scanned: for each package of this module and of `modernc.org/libc` v1.80.1 that 
 the Go files `go mod vendor` copies: every one in the package's directory except tests
 and files tagged `ignore`, generated or hand-written, whether a target compiles it or
 not. A notice only in files no target compiles is listed with no targets. Left out are
-SQLite's blessing and the notices of the authors of this module, of `modernc.org/libc`
-and of Go, whose licenses are listed above. A notice found in several files is listed
-once.
+SQLite's blessing, the notices of the authors of this module, of `modernc.org/libc` and
+of Go, whose licenses are listed above, and the package documentation of this module,
+which only restates what sections 1 to 4 say about licenses. A notice found in several
+files is listed once.
 
-The License column gives what a notice's SPDX line says, if it has one, and every
-license read from its text that the SPDX line does not cover; a comment that states two
-licenses is filed under both. It is a reading aid. The texts, each with the targets and
-packages it appears in, a file it was taken from and where its label comes from, are in
+The License column gives what a notice's SPDX lines say, if it has any, and every
+license read from its text that they do not cover; a comment that states two licenses is
+filed under both. It is a reading aid. The texts, each with the targets and packages it
+appears in, a file it was taken from and where its label comes from, are in
 [LICENSE-3RD-PARTY-NOTICES.md](LICENSE-3RD-PARTY-NOTICES.md), a file of their own
 because of their size.
+
+Each notice is counted once, in the row of its whole label, so a license that is also
+part of combined labels, such as BSD-4-Clause in "APSL-2.0 + BSD-4-Clause", has notices
+in those rows as well.
 
 | License | Notices | Targets |
 | --- | --- | --- |
@@ -190,7 +195,8 @@ because of their size.
 | [CDDL, no version given](LICENSE-3RD-PARTY-NOTICES.md#license-cddl-no-version-given) | 8 | illumos/amd64 |
 | [CDDL-1.0](LICENSE-3RD-PARTY-NOTICES.md#license-cddl-10) | 19 | illumos/amd64 |
 | [GPL-2.0 WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-with-linux-syscall-note) | 12 | none |
-| [GPL-2.0+ WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-plus-with-linux-syscall-note) | 6 | none |
+| [GPL-2.0+ WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-plus-with-linux-syscall-note) | 5 | none |
+| [GPL-2.0+ WITH Linux-syscall-note + GPL-2.0 WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-plus-with-linux-syscall-note-plus-gpl-20-with-linux-syscall-note) | 1 | none |
 | [GPL-2.0-only WITH Linux-syscall-note](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-only-with-linux-syscall-note) | 1 | none |
 | [GPL-2.0-or-later](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-20-or-later) | 1 | none |
 | [GPL-3.0-or-later WITH GCC-exception-3.1](LICENSE-3RD-PARTY-NOTICES.md#license-gpl-30-or-later-with-gcc-exception-31) | 15 | darwin/amd64, darwin/arm64, illumos/amd64, linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x, windows/386, windows/amd64, windows/arm64 |
@@ -198,10 +204,10 @@ because of their size.
 | [Linux-man-pages-copyleft](LICENSE-3RD-PARTY-NOTICES.md#license-linux-man-pages-copyleft) | 1 | linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x |
 | [MIT](LICENSE-3RD-PARTY-NOTICES.md#license-mit) | 3 | all |
 | [MIT + public domain](LICENSE-3RD-PARTY-NOTICES.md#license-mit-plus-public-domain) | 1 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
-| [copyright notice only](LICENSE-3RD-PARTY-NOTICES.md#license-copyright-notice-only) | 64 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
-| [no license recognized](LICENSE-3RD-PARTY-NOTICES.md#license-no-license-recognized) | 2 | all |
+| [copyright notice only](LICENSE-3RD-PARTY-NOTICES.md#license-copyright-notice-only) | 49 | darwin/amd64, darwin/arm64, illumos/amd64 |
+| [no license recognized](LICENSE-3RD-PARTY-NOTICES.md#license-no-license-recognized) | 1 | illumos/amd64 |
 | [permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-permission-notice-use-copy-modify-distribute) | 2 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64 |
-| [public domain](LICENSE-3RD-PARTY-NOTICES.md#license-public-domain) | 14 | all |
+| [public domain](LICENSE-3RD-PARTY-NOTICES.md#license-public-domain) | 16 | all |
 
 ## Appendix A: license texts
 

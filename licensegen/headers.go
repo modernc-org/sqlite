@@ -18,8 +18,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // The Go sources of this module and of modernc.org/libc carry copyright and
@@ -51,7 +53,7 @@ const noticesFile = "LICENSE-3RD-PARTY-NOTICES.md"
 // A headerNotice is one distinct notice found in a comment.
 type headerNotice struct {
 	id      string
-	key     string // the notice's text from its first notice line on, decoration and spacing normalized
+	key     string // the notice's text from its first notice line and the author lines above it on, decoration and spacing normalized
 	text    string // the whole comment as found in from
 	from    string // the file text was taken from, as shown to the reader
 	license string // the label it is filed under
@@ -67,6 +69,10 @@ var (
 
 	// noticeWordRE finds a line that makes a comment a notice.
 	noticeWordRE = regexp.MustCompile(`(?i)copyright|licen[cs]e|public\s+domain`)
+
+	// authorLineRE matches a line that names the author of the notice below
+	// it, as in "Written by J.T. Conklin" over "Public domain.".
+	authorLineRE = regexp.MustCompile(`(?i)^((originally )?written|contributed|created) by\b|^authors?:`)
 
 	copyrightRE  = regexp.MustCompile(`(?i)copyright`)
 	permissionRE = regexp.MustCompile(`permission to use, copy, modify,? (and|and/or) distribute`)
@@ -130,6 +136,12 @@ func collectHeaders() {
 				shown = d.mod + "/" + shown
 			}
 			for _, nc := range noticeComments(path) {
+				if nc.doc && d.mod == "modernc.org/sqlite" {
+					// This module's own package documentation: what it
+					// says about licenses, sections 1 to 4 say too.
+					continue
+				}
+
 				n := byKey[nc.key]
 				if n == nil {
 					n = &headerNotice{key: nc.key, targets: map[string]bool{}, pkgs: map[string]bool{}}
@@ -285,12 +297,16 @@ func satisfiable(x constraint.Expr, want bool) bool {
 // A noticeComment is a comment holding a notice, and the notice's key.
 type noticeComment struct {
 	text string // the comment, verbatim
-	key  string // its text from the first notice line on, decoration and spacing normalized
+	key  string // its text from its first notice line and the author lines above it on, decoration and spacing normalized
+	doc  bool   // it is the package documentation
 }
 
 // noticeComments returns the comments of a Go file that hold a third-party
 // copyright or license notice. A run of line comments on consecutive lines
-// counts as one comment, as in go/ast.
+// counts as one comment, as in go/ast. A comment that holds a notice word and
+// ends with a colon, followed by another comment with only blank lines between
+// them, introduces that comment and counts as part of it, as in "the original
+// LICENSE file reproduced below:".
 func noticeComments(path string) (r []noticeComment) {
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -301,38 +317,66 @@ func noticeComments(path string) (r []noticeComment) {
 	file := fset.AddFile(path, -1, len(src))
 	var s scanner.Scanner
 	s.Init(file, src, nil, scanner.ScanComments)
-	var group []string
-	lastLine := -1
-	seen := map[string]bool{}
-	flush := func() {
-		if len(group) != 0 {
-			c := strings.Join(group, "\n")
-			if key := noticeKey(c); key != "" && !seen[c] {
-				seen[c] = true
-				r = append(r, noticeComment{c, key})
-			}
+	var (
+		group    []string // the comment being gathered, by line
+		lead     string   // the comments that introduce it, and the blank lines after them
+		lastLine = -1     // the line it ends on
+		seen     = map[string]bool{}
+	)
+	// end ends the comment being gathered. byComment says that another comment
+	// ends it, doc that the package clause does, on the next line.
+	end := func(byComment, doc bool) {
+		if len(group) == 0 {
+			return
 		}
-		group = group[:0]
+
+		c := lead + strings.Join(group, "\n")
+		lead, group = "", group[:0]
+		if byComment && introduces(c) {
+			lead = c
+			return
+		}
+
+		if key := noticeKey(c); key != "" && !seen[c] {
+			seen[c] = true
+			r = append(r, noticeComment{c, key, doc})
+		}
 	}
 	for {
 		pos, tok, lit := s.Scan()
 		switch {
 		case tok == token.EOF:
-			flush()
+			end(false, false)
 			return r
 		case tok == token.COMMENT:
 			line := file.Line(pos)
 			if !strings.HasPrefix(lit, "//") || line != lastLine+1 || len(group) == 0 || !strings.HasPrefix(group[len(group)-1], "//") {
-				flush()
+				end(true, false)
+				if lead != "" {
+					lead += strings.Repeat("\n", line-lastLine)
+				}
 			}
 			group = append(group, strings.TrimRight(lit, " \t\r"))
 			lastLine = line + strings.Count(lit, "\n")
 		case tok == token.SEMICOLON && lit == "\n":
 			// Inserted by the scanner, not in the source.
 		default:
-			flush()
+			end(false, tok == token.PACKAGE && file.Line(pos) == lastLine+1)
 		}
 	}
+}
+
+// introduces reports whether a comment holds a notice word and the last of
+// its lines with text in it ends with a colon.
+func introduces(c string) bool {
+	lines := commentLines(c)
+	for i := len(lines) - 1; i >= 0; i-- {
+		if lines[i] != "" {
+			return strings.HasSuffix(lines[i], ":") &&
+				slices.ContainsFunc(lines, func(s string) bool { return hasWord(noticeWordRE, s) })
+		}
+	}
+	return false
 }
 
 // commentLines returns the lines of a comment without the comment markers and
@@ -353,10 +397,15 @@ func commentLines(c string) (r []string) {
 	return r
 }
 
-// noticeKey returns the text of a comment from its first line that holds a
-// notice word on, leaving out the notices this inventory already accounts
-// for, with decoration and spacing normalized. It returns "" if the comment
-// holds no other notice.
+// noticeKey returns the text of a comment from its first line with a notice
+// word on, with the lines naming an author right above that line, leaving out
+// the notices this inventory already accounts for, with decoration and
+// spacing normalized. It returns "" if the comment holds no other notice.
+//
+// An author line is part of the notice below it: "Written by" over "Public
+// domain." says whose dedication it is. The other lines above are not, such
+// as the title of a glibc header over its copyright line, and are left out so
+// that they do not set copies of one notice apart.
 func noticeKey(c string) string {
 	var keep []string
 	for _, v := range commentLines(c) {
@@ -365,41 +414,69 @@ func noticeKey(c string) string {
 		}
 	}
 	for i, v := range keep {
-		if noticeWordRE.MatchString(v) {
+		if hasWord(noticeWordRE, v) {
+			for i > 0 && authorLineRE.MatchString(keep[i-1]) {
+				i--
+			}
 			return strings.Join(strings.Fields(strings.Join(keep[i:], " ")), " ")
 		}
 	}
 	return ""
 }
 
+// hasWord reports whether s holds a match of re that is not part of a file
+// name: "copyright.c" names a file of musl's, not a copyright.
+func hasWord(re *regexp.Regexp, s string) bool {
+	for _, m := range re.FindAllStringIndex(s, -1) {
+		if e := m[1]; e+1 < len(s) && s[e] == '.' && isAlnum(rune(s[e+1])) {
+			continue
+		}
+
+		return true
+	}
+	return false
+}
+
+func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
 // noticeLicense returns the label a notice is filed under and where the label
-// comes from. The label is what the notice's SPDX line says, if it has one,
-// plus every license read from the text that the SPDX line does not cover; a
-// comment that states two licenses is filed under both. It is a reading aid:
-// the text itself is reproduced in full.
+// comes from. The label is what the notice's SPDX lines say, if it has any,
+// plus every license read from the text that they do not cover; a comment
+// that states two licenses is filed under both. It is a reading aid: the text
+// itself is reproduced in full.
 func noticeLicense(c string) (label, source string) {
-	read := textLicenses(strings.Join(strings.Fields(strings.Join(commentLines(c), " ")), " "))
-	if m := spdxLineRE.FindStringSubmatch(c); m != nil {
-		spdx := strings.TrimSpace(m[1])
+	lines := commentLines(c)
+	read := textLicenses(strings.Join(strings.Fields(strings.Join(lines, " ")), " "))
+	var spdx []string
+	for _, m := range spdxLineRE.FindAllStringSubmatch(c, -1) {
+		if v := strings.TrimSpace(m[1]); !slices.Contains(spdx, v) {
+			spdx = append(spdx, v)
+		}
+	}
+	if len(spdx) != 0 {
 		var more []string
 		for _, v := range read {
-			if !spdxCovers(spdx, v) {
+			if !slices.ContainsFunc(spdx, func(s string) bool { return spdxCovers(s, v) }) {
 				more = append(more, v)
 			}
 		}
+		label, source = strings.Join(spdx, " + "), "from its SPDX line"
+		if len(spdx) > 1 {
+			source = "from its SPDX lines"
+		}
 		if len(more) == 0 {
-			return spdx, "from its SPDX line"
+			return label, source
 		}
 
 		other := strings.Join(more, " + ")
-		return spdx + " + " + other, fmt.Sprintf("%s from its SPDX line, %s read from the text", spdx, other)
+		return label + " + " + other, fmt.Sprintf("%s %s, %s read from the text", label, source, other)
 	}
 
 	switch {
 	case len(read) != 0:
 		return strings.Join(read, " + "), "read from the text, which has no SPDX line"
-	case copyrightRE.MatchString(c):
-		return "copyright notice only", "the text states no license"
+	case slices.ContainsFunc(lines, func(s string) bool { return hasWord(copyrightRE, s) }):
+		return "copyright notice only", "the text names no license"
 	}
 	return "no license recognized", "see the text"
 }
@@ -618,12 +695,13 @@ func headerSection(p func(string, ...any)) {
 		"reports, with `CGO_ENABLED=0`, for any of the %d targets the builders test, the Go files "+
 		"`go mod vendor` copies: every one in the package's directory except tests and files tagged "+
 		"`ignore`, generated or hand-written, whether a target compiles it or not. A notice only in "+
-		"files no target compiles is listed with no targets. Left out are SQLite's blessing and the "+
+		"files no target compiles is listed with no targets. Left out are SQLite's blessing, the "+
 		"notices of the authors of this module, of `modernc.org/libc` and of Go, whose licenses are "+
-		"listed above. A notice found in several files is listed once.", libc, len(allTargets))))
+		"listed above, and the package documentation of this module, which only restates what "+
+		"sections 1 to 4 say about licenses. A notice found in several files is listed once.", libc, len(allTargets))))
 	p("")
-	p("%s", wrap(fmt.Sprintf("The License column gives what a notice's SPDX line says, if it has one, and "+
-		"every license read from its text that the SPDX line does not cover; a comment that states two "+
+	p("%s", wrap(fmt.Sprintf("The License column gives what a notice's SPDX lines say, if it has any, and "+
+		"every license read from its text that they do not cover; a comment that states two "+
 		"licenses is filed under both. It is a reading aid. The texts, each with the targets and "+
 		"packages it appears in, a file it was taken from and where its label comes from, are in "+
 		"[%s](%s), a file of their own because of their size.", filepath.Base(*oNotes), notes)))
@@ -633,6 +711,10 @@ func headerSection(p func(string, ...any)) {
 		return
 	}
 
+	p("%s", wrap("Each notice is counted once, in the row of its whole label, so a license that is also "+
+		"part of combined labels, such as BSD-4-Clause in \"APSL-2.0 + BSD-4-Clause\", has notices in "+
+		"those rows as well."))
+	p("")
 	p("| License | Notices | Targets |")
 	p("| --- | --- | --- |")
 	for _, g := range noticeLicenses() {
@@ -667,15 +749,18 @@ func generateNotices() string {
 		"and where. It does not say what the code around a notice contributes to a program, nor what, "+
 		"if anything, a notice requires of you."))
 	p("")
-	p("%s", wrap("Each notice is listed once, verbatim as the whole comment that holds it, with the targets "+
+	p("%s", wrap("Each notice is listed once, verbatim as the whole comment that holds it, with the "+
+		"comment above it if that one mentions a copyright or license and ends with a colon, such as "+
+		"\"the original LICENSE file reproduced below:\", and with the targets "+
 		"that compile a file carrying it (\"none\" if only files no target compiles do), the packages "+
 		"whose directories have such a file, and the file its text was taken from: of the files that "+
 		"have it, the one whose path sorts first. Paths are relative to the module root; those starting "+
-		"with `modernc.org/libc/` are in that module. A notice is filed under what its SPDX line says, "+
-		"if it has one, and every license read from its text that the SPDX line does not cover; each "+
+		"with `modernc.org/libc/` are in that module. A notice is filed under what its SPDX lines say, "+
+		"if it has any, and every license read from its text that they do not cover; each "+
 		"entry says which is which. Labels are a reading aid, the text is what counts. A notice's "+
-		"identifier is derived from its text from the first line that holds a notice on, so it stays "+
-		"the same as long as that text does."))
+		"identifier is derived from its text, starting at its first line that mentions a copyright, a "+
+		"license or the public domain, or at the lines naming an author right above that one, so it "+
+		"stays the same as long as that text does."))
 	p("")
 	p("%s", wrap(fmt.Sprintf("Targets, and what \"all\" below stands for: %s.", strings.Join(allTargets, ", "))))
 	if len(headerNotices) == 0 {
