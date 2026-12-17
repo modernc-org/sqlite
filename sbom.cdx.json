@@ -326,6 +326,7 @@
       "bom-ref": "pkg:golang/github.com/google/uuid@v1.6.0",
       "name": "github.com/google/uuid",
       "version": "v1.6.0",
+      "description": "Linked on every target but windows.",
       "scope": "required",
       "purl": "pkg:golang/github.com/google/uuid@v1.6.0",
       "licenses": [
@@ -424,7 +425,8 @@
       "bom-ref": "pkg:golang/github.com/mattn/go-isatty@v0.0.24",
       "name": "github.com/mattn/go-isatty",
       "version": "v0.0.24",
-      "scope": "excluded",
+      "description": "Linked on every target but linux.",
+      "scope": "required",
       "purl": "pkg:golang/github.com/mattn/go-isatty@v0.0.24",
       "licenses": [
         {
@@ -455,7 +457,8 @@
       "bom-ref": "pkg:golang/github.com/ncruces/go-strftime@v1.1.0",
       "name": "github.com/ncruces/go-strftime",
       "version": "v1.1.0",
-      "scope": "excluded",
+      "description": "Linked on every target but linux.",
+      "scope": "required",
       "purl": "pkg:golang/github.com/ncruces/go-strftime@v1.1.0",
       "licenses": [
         {
@@ -486,6 +489,7 @@
       "bom-ref": "pkg:golang/github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec",
       "name": "github.com/remyoudompheng/bigfft",
       "version": "v0.0.0-20230129092748-24d4a6f8daec",
+      "description": "Linked on every target but linux/loong64 and linux/riscv64.",
       "scope": "required",
       "purl": "pkg:golang/github.com/remyoudompheng/bigfft@v0.0.0-20230129092748-24d4a6f8daec",
       "licenses": [
@@ -909,7 +913,7 @@
         },
         {
           "license": {
-            "name": "LicenseRef-L5",
+            "name": "LicenseRef-L7",
             "text": {
               "contentType": "text/plain",
               "content": "https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png"

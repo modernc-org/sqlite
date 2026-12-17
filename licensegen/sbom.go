@@ -599,9 +599,17 @@ func spdxComment(c *component) string {
 	case "vendored":
 		return "C source transpiled to Go by modernc.org/ccgo and committed to this repository; it appears in no Go module graph. " + stripMarkdown(c.note)
 	case "inherited":
-		return "Reached through " + c.via + ", which carries the upstream notice. That notice does not record the upstream revision, so no version is asserted."
+		s := "Reached through " + c.via + ", which carries the upstream notice. That notice does not record the upstream revision, so no version is asserted."
+		if c.note != "" {
+			s += " " + stripMarkdown(c.note)
+		}
+		return s
 	}
-	return "Reached via " + stripMarkdown(c.via) + "."
+	s := "Reached via " + stripMarkdown(c.via) + "."
+	if c.note != "" {
+		s += " " + stripMarkdown(c.note)
+	}
+	return s
 }
 
 func stripMarkdown(s string) string {
@@ -659,7 +667,7 @@ func generateSBOMmd() string {
 	p("")
 	p("| Components | CycloneDX `scope` | SPDX relationship | Meaning |")
 	p("| --- | --- | --- | --- |")
-	p("| %d | `required` | `DEPENDS_ON` / `CONTAINS` | Linked into your binary. Their licenses are the ones you carry when you redistribute. |", linked)
+	p("| %d | `required` | `DEPENDS_ON` / `CONTAINS` | Linked into a program that imports this driver, on at least one of the targets the builders test. The notes under the first table of the inventory say which components are not linked on all of them, or only with an optional package. The licenses of those your target links are the ones you carry when you redistribute. |", linked)
 	p("| %d | `optional` | `TEST_DEPENDENCY_OF` | Compiled into this repository's own tests only. Never reaches your program. |", test)
 	p("| %d | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |", graph)
 	p("| %d | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |", len(repoComps))
@@ -686,6 +694,18 @@ func generateSBOMmd() string {
 		})
 		for _, c := range cs {
 			p("| %s | %s | `%s` | %s |", c.name, dash(c.version), c.licenseExpr(), code(c.purl))
+		}
+		var notes []*component
+		for _, c := range cs {
+			if c.note != "" {
+				notes = append(notes, c)
+			}
+		}
+		if len(notes) != 0 {
+			p("")
+			for _, c := range notes {
+				p("- **%s** -- %s", c.name, c.note)
+			}
 		}
 	}
 	p("")
