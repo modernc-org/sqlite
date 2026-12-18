@@ -84,7 +84,7 @@ embedded in both JSON documents as well.
 - **github.com/remyoudompheng/bigfft** -- Linked on every target but linux/loong64 and linux/riscv64.
 - **SQLite** -- The SQLite C amalgamation, translated to Go by `modernc.org/ccgo`. Local copy of the upstream dedication: `LICENSE-SQLITE`.
 - **SQLite `test_demovfs.c`** -- Starting point of the Go-fs VFS bridge, linked only when `modernc.org/sqlite/vfs` is imported. Carries SQLite's own copyright disclaimer.
-- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Local copy: `LICENSE-SQLITE_VEC`.
+- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: `LICENSE-SQLITE_VEC`.
 
 ### 2. Components used only by the test suite
 

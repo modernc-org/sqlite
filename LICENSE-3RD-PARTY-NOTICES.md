@@ -43,6 +43,7 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
 - [Apache-2.0 WITH LLVM-exception](#license-apache-20-with-llvm-exception): 2
 - [BSD, one paragraph](#license-bsd-one-paragraph): 1
 - [BSD-2-Clause](#license-bsd-2-clause): 32
+- [BSD-2-Clause + MIT + public domain](#license-bsd-2-clause-plus-mit-plus-public-domain): 1
 - [BSD-2-Clause-FreeBSD](#license-bsd-2-clause-freebsd): 9
 - [BSD-2-Clause-NetBSD](#license-bsd-2-clause-netbsd): 1
 - [BSD-3-Clause](#license-bsd-3-clause): 97
@@ -62,7 +63,6 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
 - [LGPL-2.1-or-later](#license-lgpl-21-or-later): 94
 - [Linux-man-pages-copyleft](#license-linux-man-pages-copyleft): 1
 - [MIT](#license-mit): 3
-- [MIT + public domain](#license-mit-plus-public-domain): 1
 - [copyright notice only](#license-copyright-notice-only): 49
 - [no license recognized](#license-no-license-recognized): 1
 - [permission notice: use, copy, modify, distribute](#license-permission-notice-use-copy-modify-distribute): 2
@@ -6824,6 +6824,215 @@ netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  */
+```
+
+<a id="license-bsd-2-clause-plus-mit-plus-public-domain"></a>
+
+## BSD-2-Clause + MIT + public domain
+
+<a id="H-2854653f"></a>
+
+### H-2854653f
+
+- License: read from the text, which has no SPDX line
+- Targets: darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64
+- Packages: `modernc.org/libc`
+- Text from: `modernc.org/libc/musl_darwin_amd64.go`
+
+```text
+// musl as a whole is licensed under the following standard MIT license:
+//
+// ----------------------------------------------------------------------
+// Copyright © 2005-2020 Rich Felker, et al.
+//
+// Permission is hereby granted, free of charge, to any person obtaining
+// a copy of this software and associated documentation files (the
+// "Software"), to deal in the Software without restriction, including
+// without limitation the rights to use, copy, modify, merge, publish,
+// distribute, sublicense, and/or sell copies of the Software, and to
+// permit persons to whom the Software is furnished to do so, subject to
+// the following conditions:
+//
+// The above copyright notice and this permission notice shall be
+// included in all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+// IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+// CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+// TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+// SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+// ----------------------------------------------------------------------
+//
+// Authors/contributors include:
+//
+// A. Wilcox
+// Ada Worcester
+// Alex Dowad
+// Alex Suykov
+// Alexander Monakov
+// Andre McCurdy
+// Andrew Kelley
+// Anthony G. Basile
+// Aric Belsito
+// Arvid Picciani
+// Bartosz Brachaczek
+// Benjamin Peterson
+// Bobby Bingham
+// Boris Brezillon
+// Brent Cook
+// Chris Spiegel
+// Clément Vasseur
+// Daniel Micay
+// Daniel Sabogal
+// Daurnimator
+// David Carlier
+// David Edelsohn
+// Denys Vlasenko
+// Dmitry Ivanov
+// Dmitry V. Levin
+// Drew DeVault
+// Emil Renner Berthing
+// Fangrui Song
+// Felix Fietkau
+// Felix Janda
+// Gianluca Anzolin
+// Hauke Mehrtens
+// He X
+// Hiltjo Posthuma
+// Isaac Dunham
+// Jaydeep Patil
+// Jens Gustedt
+// Jeremy Huntwork
+// Jo-Philipp Wich
+// Joakim Sindholt
+// John Spencer
+// Julien Ramseier
+// Justin Cormack
+// Kaarle Ritvanen
+// Khem Raj
+// Kylie McClain
+// Leah Neukirchen
+// Luca Barbato
+// Luka Perkov
+// M Farkas-Dyck (Strake)
+// Mahesh Bodapati
+// Markus Wichmann
+// Masanori Ogino
+// Michael Clark
+// Michael Forney
+// Mikhail Kremnyov
+// Natanael Copa
+// Nicholas J. Kain
+// orc
+// Pascal Cuoq
+// Patrick Oppenlander
+// Petr Hosek
+// Petr Skocik
+// Pierre Carrier
+// Reini Urban
+// Rich Felker
+// Richard Pennington
+// Ryan Fairfax
+// Samuel Holland
+// Segev Finer
+// Shiz
+// sin
+// Solar Designer
+// Stefan Kristiansson
+// Stefan O'Rear
+// Szabolcs Nagy
+// Timo Teräs
+// Trutz Behn
+// Valentin Ochs
+// Will Dietz
+// William Haddon
+// William Pitcock
+//
+// Portions of this software are derived from third-party works licensed
+// under terms compatible with the above MIT license:
+//
+// The TRE regular expression implementation (src/regex/reg* and
+// src/regex/tre*) is Copyright © 2001-2008 Ville Laurikari and licensed
+// under a 2-clause BSD license (license text in the source files). The
+// included version has been heavily modified by Rich Felker in 2012, in
+// the interests of size, simplicity, and namespace cleanliness.
+//
+// Much of the math library code (src/math/* and src/complex/*) is
+// Copyright © 1993,2004 Sun Microsystems or
+// Copyright © 2003-2011 David Schultz or
+// Copyright © 2003-2009 Steven G. Kargl or
+// Copyright © 2003-2009 Bruce D. Evans or
+// Copyright © 2008 Stephen L. Moshier or
+// Copyright © 2017-2018 Arm Limited
+// and labelled as such in comments in the individual source files. All
+// have been licensed under extremely permissive terms.
+//
+// The ARM memcpy code (src/string/arm/memcpy.S) is Copyright © 2008
+// The Android Open Source Project and is licensed under a two-clause BSD
+// license. It was taken from Bionic libc, used on Android.
+//
+// The AArch64 memcpy and memset code (src/string/aarch64/*) are
+// Copyright © 1999-2019, Arm Limited.
+//
+// The implementation of DES for crypt (src/crypt/crypt_des.c) is
+// Copyright © 1994 David Burren. It is licensed under a BSD license.
+//
+// The implementation of blowfish crypt (src/crypt/crypt_blowfish.c) was
+// originally written by Solar Designer and placed into the public
+// domain. The code also comes with a fallback permissive license for use
+// in jurisdictions that may not recognize the public domain.
+//
+// The smoothsort implementation (src/stdlib/qsort.c) is Copyright © 2011
+// Valentin Ochs and is licensed under an MIT-style license.
+//
+// The x86_64 port was written by Nicholas J. Kain and is licensed under
+// the standard MIT terms.
+//
+// The mips and microblaze ports were originally written by Richard
+// Pennington for use in the ellcc project. The original code was adapted
+// by Rich Felker for build system and code conventions during upstream
+// integration. It is licensed under the standard MIT terms.
+//
+// The mips64 port was contributed by Imagination Technologies and is
+// licensed under the standard MIT terms.
+//
+// The powerpc port was also originally written by Richard Pennington,
+// and later supplemented and integrated by John Spencer. It is licensed
+// under the standard MIT terms.
+//
+// All other files which have no copyright comments are original works
+// produced specifically for use as part of this library, written either
+// by Rich Felker, the main author of the library, or by one or more
+// contibutors listed above. Details on authorship of individual files
+// can be found in the git version control history of the project. The
+// omission of copyright and license comments in each file is in the
+// interest of source tree size.
+//
+// In addition, permission is hereby granted for all public header files
+// (include/* and arch/*/bits/*) and crt files intended to be linked into
+// applications (crt/*, ldso/dlstart.c, and arch/*/crt_arch.h) to omit
+// the copyright notice and permission notice otherwise required by the
+// license, and to use these files without any requirement of
+// attribution. These files include substantial contributions from:
+//
+// Bobby Bingham
+// John Spencer
+// Nicholas J. Kain
+// Rich Felker
+// Richard Pennington
+// Stefan Kristiansson
+// Szabolcs Nagy
+//
+// all of whom have explicitly granted such permission.
+//
+// This file previously contained text expressing a belief that most of
+// the files covered by the above exception were sufficiently trivial not
+// to be subject to copyright, resulting in confusion over whether it
+// negated the permissions granted in the license. In the spirit of
+// permissive licensing, and of not having licensing issues being an
+// obstacle to adoption, that text has been removed.
 ```
 
 <a id="license-bsd-2-clause-freebsd"></a>
@@ -17078,215 +17287,6 @@ THE SOFTWARE.
 //    DEALINGS IN THE SOFTWARE.
 ```
 
-<a id="license-mit-plus-public-domain"></a>
-
-## MIT + public domain
-
-<a id="H-2854653f"></a>
-
-### H-2854653f
-
-- License: read from the text, which has no SPDX line
-- Targets: darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64
-- Packages: `modernc.org/libc`
-- Text from: `modernc.org/libc/musl_darwin_amd64.go`
-
-```text
-// musl as a whole is licensed under the following standard MIT license:
-//
-// ----------------------------------------------------------------------
-// Copyright © 2005-2020 Rich Felker, et al.
-//
-// Permission is hereby granted, free of charge, to any person obtaining
-// a copy of this software and associated documentation files (the
-// "Software"), to deal in the Software without restriction, including
-// without limitation the rights to use, copy, modify, merge, publish,
-// distribute, sublicense, and/or sell copies of the Software, and to
-// permit persons to whom the Software is furnished to do so, subject to
-// the following conditions:
-//
-// The above copyright notice and this permission notice shall be
-// included in all copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-// EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-// MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-// IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-// CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-// TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-// SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-// ----------------------------------------------------------------------
-//
-// Authors/contributors include:
-//
-// A. Wilcox
-// Ada Worcester
-// Alex Dowad
-// Alex Suykov
-// Alexander Monakov
-// Andre McCurdy
-// Andrew Kelley
-// Anthony G. Basile
-// Aric Belsito
-// Arvid Picciani
-// Bartosz Brachaczek
-// Benjamin Peterson
-// Bobby Bingham
-// Boris Brezillon
-// Brent Cook
-// Chris Spiegel
-// Clément Vasseur
-// Daniel Micay
-// Daniel Sabogal
-// Daurnimator
-// David Carlier
-// David Edelsohn
-// Denys Vlasenko
-// Dmitry Ivanov
-// Dmitry V. Levin
-// Drew DeVault
-// Emil Renner Berthing
-// Fangrui Song
-// Felix Fietkau
-// Felix Janda
-// Gianluca Anzolin
-// Hauke Mehrtens
-// He X
-// Hiltjo Posthuma
-// Isaac Dunham
-// Jaydeep Patil
-// Jens Gustedt
-// Jeremy Huntwork
-// Jo-Philipp Wich
-// Joakim Sindholt
-// John Spencer
-// Julien Ramseier
-// Justin Cormack
-// Kaarle Ritvanen
-// Khem Raj
-// Kylie McClain
-// Leah Neukirchen
-// Luca Barbato
-// Luka Perkov
-// M Farkas-Dyck (Strake)
-// Mahesh Bodapati
-// Markus Wichmann
-// Masanori Ogino
-// Michael Clark
-// Michael Forney
-// Mikhail Kremnyov
-// Natanael Copa
-// Nicholas J. Kain
-// orc
-// Pascal Cuoq
-// Patrick Oppenlander
-// Petr Hosek
-// Petr Skocik
-// Pierre Carrier
-// Reini Urban
-// Rich Felker
-// Richard Pennington
-// Ryan Fairfax
-// Samuel Holland
-// Segev Finer
-// Shiz
-// sin
-// Solar Designer
-// Stefan Kristiansson
-// Stefan O'Rear
-// Szabolcs Nagy
-// Timo Teräs
-// Trutz Behn
-// Valentin Ochs
-// Will Dietz
-// William Haddon
-// William Pitcock
-//
-// Portions of this software are derived from third-party works licensed
-// under terms compatible with the above MIT license:
-//
-// The TRE regular expression implementation (src/regex/reg* and
-// src/regex/tre*) is Copyright © 2001-2008 Ville Laurikari and licensed
-// under a 2-clause BSD license (license text in the source files). The
-// included version has been heavily modified by Rich Felker in 2012, in
-// the interests of size, simplicity, and namespace cleanliness.
-//
-// Much of the math library code (src/math/* and src/complex/*) is
-// Copyright © 1993,2004 Sun Microsystems or
-// Copyright © 2003-2011 David Schultz or
-// Copyright © 2003-2009 Steven G. Kargl or
-// Copyright © 2003-2009 Bruce D. Evans or
-// Copyright © 2008 Stephen L. Moshier or
-// Copyright © 2017-2018 Arm Limited
-// and labelled as such in comments in the individual source files. All
-// have been licensed under extremely permissive terms.
-//
-// The ARM memcpy code (src/string/arm/memcpy.S) is Copyright © 2008
-// The Android Open Source Project and is licensed under a two-clause BSD
-// license. It was taken from Bionic libc, used on Android.
-//
-// The AArch64 memcpy and memset code (src/string/aarch64/*) are
-// Copyright © 1999-2019, Arm Limited.
-//
-// The implementation of DES for crypt (src/crypt/crypt_des.c) is
-// Copyright © 1994 David Burren. It is licensed under a BSD license.
-//
-// The implementation of blowfish crypt (src/crypt/crypt_blowfish.c) was
-// originally written by Solar Designer and placed into the public
-// domain. The code also comes with a fallback permissive license for use
-// in jurisdictions that may not recognize the public domain.
-//
-// The smoothsort implementation (src/stdlib/qsort.c) is Copyright © 2011
-// Valentin Ochs and is licensed under an MIT-style license.
-//
-// The x86_64 port was written by Nicholas J. Kain and is licensed under
-// the standard MIT terms.
-//
-// The mips and microblaze ports were originally written by Richard
-// Pennington for use in the ellcc project. The original code was adapted
-// by Rich Felker for build system and code conventions during upstream
-// integration. It is licensed under the standard MIT terms.
-//
-// The mips64 port was contributed by Imagination Technologies and is
-// licensed under the standard MIT terms.
-//
-// The powerpc port was also originally written by Richard Pennington,
-// and later supplemented and integrated by John Spencer. It is licensed
-// under the standard MIT terms.
-//
-// All other files which have no copyright comments are original works
-// produced specifically for use as part of this library, written either
-// by Rich Felker, the main author of the library, or by one or more
-// contibutors listed above. Details on authorship of individual files
-// can be found in the git version control history of the project. The
-// omission of copyright and license comments in each file is in the
-// interest of source tree size.
-//
-// In addition, permission is hereby granted for all public header files
-// (include/* and arch/*/bits/*) and crt files intended to be linked into
-// applications (crt/*, ldso/dlstart.c, and arch/*/crt_arch.h) to omit
-// the copyright notice and permission notice otherwise required by the
-// license, and to use these files without any requirement of
-// attribution. These files include substantial contributions from:
-//
-// Bobby Bingham
-// John Spencer
-// Nicholas J. Kain
-// Rich Felker
-// Richard Pennington
-// Stefan Kristiansson
-// Szabolcs Nagy
-//
-// all of whom have explicitly granted such permission.
-//
-// This file previously contained text expressing a belief that most of
-// the files covered by the above exception were sufficiently trivial not
-// to be subject to copyright, resulting in confusion over whether it
-// negated the permissions granted in the license. In the spirit of
-// permissive licensing, and of not having licensing issues being an
-// obstacle to adoption, that text has been removed.
-```
-
 <a id="license-copyright-notice-only"></a>
 
 ## copyright notice only
@@ -17295,7 +17295,7 @@ THE SOFTWARE.
 
 ### H-2bd74b31
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17310,7 +17310,7 @@ THE SOFTWARE.
 
 ### H-c7bea465
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17324,7 +17324,7 @@ THE SOFTWARE.
 
 ### H-82f322a1
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/poll`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/unistd`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17338,7 +17338,7 @@ THE SOFTWARE.
 
 ### H-fa840924
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17351,7 +17351,7 @@ THE SOFTWARE.
 
 ### H-06469424
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_darwin_arm64.go`
@@ -17364,7 +17364,7 @@ THE SOFTWARE.
 
 ### H-0afeb2e5
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17377,7 +17377,7 @@ THE SOFTWARE.
 
 ### H-9d18d8ca
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17391,7 +17391,7 @@ THE SOFTWARE.
 
 ### H-0864f33e
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17406,7 +17406,7 @@ THE SOFTWARE.
 
 ### H-01b88089
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17424,7 +17424,7 @@ THE SOFTWARE.
 
 ### H-c89ca878
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/langinfo`, `modernc.org/libc/limits`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/stdlib`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17442,7 +17442,7 @@ THE SOFTWARE.
 
 ### H-ff6486e7
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17460,7 +17460,7 @@ THE SOFTWARE.
 
 ### H-5151b9b2
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/pthread`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17476,7 +17476,7 @@ THE SOFTWARE.
 
 ### H-72a51dae
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17496,7 +17496,7 @@ THE SOFTWARE.
 
 ### H-bba87d8e
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17514,7 +17514,7 @@ THE SOFTWARE.
 
 ### H-e61838f6
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17531,7 +17531,7 @@ THE SOFTWARE.
 
 ### H-d6881aa0
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17544,7 +17544,7 @@ THE SOFTWARE.
 
 ### H-966f6190
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fcntl`, `modernc.org/libc/fts`, `modernc.org/libc/grp`, `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/poll`, `modernc.org/libc/pthread`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/sys/socket`, `modernc.org/libc/sys/stat`, `modernc.org/libc/sys/types`, `modernc.org/libc/termios`, `modernc.org/libc/time`, `modernc.org/libc/unistd`, `modernc.org/libc/utime`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/fcntl/fcntl_illumos_amd64.go`
@@ -17563,7 +17563,7 @@ THE SOFTWARE.
 
 ### H-7f85c52e
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fts`, `modernc.org/libc/sys/stat`
 - Text from: `modernc.org/libc/fts/fts_illumos_amd64.go`
@@ -17578,7 +17578,7 @@ THE SOFTWARE.
 
 ### H-e5a4dc13
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/fts`, `modernc.org/libc/sys/stat`
 - Text from: `modernc.org/libc/fts/fts_illumos_amd64.go`
@@ -17592,7 +17592,7 @@ THE SOFTWARE.
 
 ### H-3948818b
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/grp`, `modernc.org/libc/poll`, `modernc.org/libc/pwd`, `modernc.org/libc/stdio`, `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/grp/grp_illumos_amd64.go`
@@ -17606,7 +17606,7 @@ THE SOFTWARE.
 
 ### H-8c4fe250
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/grp`, `modernc.org/libc/pwd`, `modernc.org/libc/signal`, `modernc.org/libc/stdio`, `modernc.org/libc/wctype`, `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -17624,7 +17624,7 @@ THE SOFTWARE.
 
 ### H-5e4546b3
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/grp`
 - Text from: `modernc.org/libc/grp/grp_illumos_amd64.go`
@@ -17642,7 +17642,7 @@ THE SOFTWARE.
 
 ### H-551628dc
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: darwin/amd64, darwin/arm64
 - Packages: `modernc.org/libc/grp`
 - Text from: `modernc.org/libc/grp/grp_darwin_amd64.go`
@@ -17655,7 +17655,7 @@ THE SOFTWARE.
 
 ### H-3f0b79cf
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/limits`
 - Text from: `modernc.org/libc/limits/limits_darwin_arm64.go`
@@ -17668,7 +17668,7 @@ THE SOFTWARE.
 
 ### H-9008683d
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/limits`
 - Text from: `modernc.org/libc/limits/limits_illumos_amd64.go`
@@ -17686,7 +17686,7 @@ THE SOFTWARE.
 
 ### H-b81a4d97
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/sys/socket`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17700,7 +17700,7 @@ THE SOFTWARE.
 
 ### H-4f4e9cb4
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_darwin_arm64.go`
@@ -17713,7 +17713,7 @@ THE SOFTWARE.
 
 ### H-1ddaf5c7
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/sys/socket`, `modernc.org/libc/unistd`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17726,7 +17726,7 @@ THE SOFTWARE.
 
 ### H-519b1eb3
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17739,7 +17739,7 @@ THE SOFTWARE.
 
 ### H-1fef8195
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/netinet/in`, `modernc.org/libc/sys/socket`, `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17753,7 +17753,7 @@ THE SOFTWARE.
 
 ### H-163f5247
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/poll`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17769,7 +17769,7 @@ THE SOFTWARE.
 
 ### H-d55beea7
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17786,7 +17786,7 @@ THE SOFTWARE.
 
 ### H-d4fa432a
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17802,7 +17802,7 @@ THE SOFTWARE.
 
 ### H-e816040b
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/netdb`, `modernc.org/libc/poll`, `modernc.org/libc/sys/socket`
 - Text from: `modernc.org/libc/netdb/netdb_illumos_amd64.go`
@@ -17815,7 +17815,7 @@ THE SOFTWARE.
 
 ### H-5c8dc404
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/poll`, `modernc.org/libc/signal`
 - Text from: `modernc.org/libc/poll/poll_illumos_amd64.go`
@@ -17830,7 +17830,7 @@ THE SOFTWARE.
 
 ### H-c04d8e7f
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/pthread`
 - Text from: `modernc.org/libc/pthread/pthread_illumos_amd64.go`
@@ -17848,7 +17848,7 @@ THE SOFTWARE.
 
 ### H-9d8fb41c
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: darwin/arm64
 - Packages: `modernc.org/libc/signal`, `modernc.org/libc/stdlib`
 - Text from: `modernc.org/libc/signal/signal_darwin_arm64.go`
@@ -17863,7 +17863,7 @@ THE SOFTWARE.
 
 ### H-a3762dc3
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/termios`
 - Text from: `modernc.org/libc/termios/termios_illumos_amd64.go`
@@ -17878,7 +17878,7 @@ THE SOFTWARE.
 
 ### H-cbd694f1
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/unistd`
 - Text from: `modernc.org/libc/unistd/unistd_illumos_amd64.go`
@@ -17895,7 +17895,7 @@ THE SOFTWARE.
 
 ### H-265f351b
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/uuid/uuid/uuid_illumos_amd64.go`
@@ -17908,7 +17908,7 @@ THE SOFTWARE.
 
 ### H-e42ba9fe
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/uuid/uuid`
 - Text from: `modernc.org/libc/uuid/uuid/uuid_illumos_amd64.go`
@@ -17923,7 +17923,7 @@ THE SOFTWARE.
 
 ### H-4efe2af8
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -17937,7 +17937,7 @@ THE SOFTWARE.
 
 ### H-77ac1687
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -17953,7 +17953,7 @@ THE SOFTWARE.
 
 ### H-fa0ee2b5
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -17970,7 +17970,7 @@ THE SOFTWARE.
 
 ### H-0e442ced
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/libc/wctype`
 - Text from: `modernc.org/libc/wctype/wctype_illumos_amd64.go`
@@ -17986,7 +17986,7 @@ THE SOFTWARE.
 
 ### H-4073dcf7
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18002,7 +18002,7 @@ THE SOFTWARE.
 
 ### H-8555f64d
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18017,7 +18017,7 @@ THE SOFTWARE.
 
 ### H-842f4027
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`
@@ -18037,7 +18037,7 @@ THE SOFTWARE.
 
 ### H-24e1b5c2
 
-- License: the text names no license
+- License: no license recognized in the text
 - Targets: illumos/amd64
 - Packages: `modernc.org/sqlite/lib`
 - Text from: `lib/sqlite_illumos_amd64.go`

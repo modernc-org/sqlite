@@ -298,7 +298,7 @@ func satisfiable(x constraint.Expr, want bool) bool {
 type noticeComment struct {
 	text string // the comment, verbatim
 	key  string // its text from its first notice line and the author lines above it on, decoration and spacing normalized
-	doc  bool   // it is the package documentation
+	doc  bool   // it is package documentation: right above the package clause, starting with "Package "
 }
 
 // noticeComments returns the comments of a Go file that hold a third-party
@@ -339,7 +339,7 @@ func noticeComments(path string) (r []noticeComment) {
 
 		if key := noticeKey(c); key != "" && !seen[c] {
 			seen[c] = true
-			r = append(r, noticeComment{c, key, doc})
+			r = append(r, noticeComment{c, key, doc && packageDoc(c)})
 		}
 	}
 	for {
@@ -364,6 +364,19 @@ func noticeComments(path string) (r []noticeComment) {
 			end(false, tok == token.PACKAGE && file.Line(pos) == lastLine+1)
 		}
 	}
+}
+
+// packageDoc reports whether a comment right above the package clause is
+// package documentation and nothing else: it starts with "Package ", as Go's
+// convention has it. A license header with no blank line between it and the
+// documentation makes one comment with it, which starts with the header.
+func packageDoc(c string) bool {
+	for _, v := range commentLines(c) {
+		if v != "" {
+			return strings.HasPrefix(v, "Package ")
+		}
+	}
+	return false
 }
 
 // introduces reports whether a comment holds a notice word and the last of
@@ -476,7 +489,7 @@ func noticeLicense(c string) (label, source string) {
 	case len(read) != 0:
 		return strings.Join(read, " + "), "read from the text, which has no SPDX line"
 	case slices.ContainsFunc(lines, func(s string) bool { return hasWord(copyrightRE, s) }):
-		return "copyright notice only", "the text names no license"
+		return "copyright notice only", "no license recognized in the text"
 	}
 	return "no license recognized", "see the text"
 }
@@ -588,6 +601,10 @@ func textLicenses(flat string) (r []string) {
 		default:
 			add("BSD-2-Clause")
 		}
+	}
+	if has("2-clause bsd license") || has("two-clause bsd license") {
+		// Named, not quoted, as in musl's COPYRIGHT.
+		add("BSD-2-Clause")
 	}
 	switch {
 	case has("not be used in advertising"):

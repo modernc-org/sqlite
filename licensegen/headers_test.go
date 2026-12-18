@@ -63,7 +63,12 @@ func TestNoticeLicense(t *testing.T) {
 		{"/* SPDX-License-Identifier: GPL-2.0+ WITH Linux-syscall-note */\n// SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note",
 			"GPL-2.0+ WITH Linux-syscall-note + GPL-2.0 WITH Linux-syscall-note", "from its SPDX lines"},
 		{"// Copyright 2014 Nexenta Systems, Inc.  All rights reserved.\n// Use is subject to license terms.",
-			"copyright notice only", "the text names no license"},
+			"copyright notice only", "no license recognized in the text"},
+		// Named, not quoted.
+		{"// The TRE code is Copyright 2001 Ville Laurikari and licensed\n// under a 2-clause BSD license (license text in the source files).",
+			"BSD-2-Clause", "read from the text, which has no SPDX line"},
+		{"// Permission is hereby granted, free of charge, to any person obtaining\n// ...\n// The ARM memcpy code is licensed under a two-clause BSD\n// license. Some of it is in the public domain.",
+			"BSD-2-Clause + MIT + public domain", "read from the text, which has no SPDX line"},
 		{"// Built from copyright.c and others.", "no license recognized", "see the text"},
 	} {
 		label, source := noticeLicense(v.c)
@@ -75,7 +80,8 @@ func TestNoticeLicense(t *testing.T) {
 
 // TestNoticeComments checks that a comment speaking of a license and ending
 // with a colon is joined to the comment it introduces, that an introduction of
-// anything else is not, and that the package documentation is marked.
+// anything else is not, and that the package documentation is marked, but not
+// a license header right above it.
 func TestNoticeComments(t *testing.T) {
 	const src = `// Copyright 2020 The Libc Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style
@@ -132,5 +138,29 @@ var x int
 
 	if strings.Contains(r[0].key, "Libc Authors") {
 		t.Errorf("key holds the module's own notice: %q", r[0].key)
+	}
+}
+
+// TestNoticeCommentsHeaderOnDoc checks that a license header with no blank
+// line between it and the package documentation is not taken for the
+// documentation.
+func TestNoticeCommentsHeaderOnDoc(t *testing.T) {
+	const src = `// Copyright (c) 2015 Example Author.
+// Licensed under the MIT license.
+// Package p is adapted from elsewhere.
+package p
+`
+	path := filepath.Join(t.TempDir(), "p.go")
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := noticeComments(path)
+	if len(r) != 1 {
+		t.Fatalf("%d comments, want 1", len(r))
+	}
+
+	if r[0].doc {
+		t.Errorf("a license header on the package documentation is marked doc")
 	}
 }

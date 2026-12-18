@@ -891,7 +891,7 @@ func collectVendored() {
 		url:     "https://github.com/asg017/sqlite-vec",
 		via:     "transpiled into `vec/`",
 		purl:    "pkg:github/asg017/sqlite-vec@" + vecVer,
-		note:    "Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Local copy: `LICENSE-SQLITE_VEC`.",
+		note:    "Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: `LICENSE-SQLITE_VEC`.",
 	}
 	c.files = append(c.files, newLicFile("LICENSE-SQLITE_VEC", "sqlite-vec "+vecVer, mustRead(filepath.Join(root, "LICENSE-SQLITE_VEC"))))
 	add(c)

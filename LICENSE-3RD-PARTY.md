@@ -71,7 +71,7 @@ components your target links.
 - **github.com/ncruces/go-strftime** -- Linked on every target but linux.
 - **github.com/remyoudompheng/bigfft** -- Linked on every target but linux/loong64 and linux/riscv64.
 - **SQLite** -- The SQLite C amalgamation, translated to Go by `modernc.org/ccgo`. Local copy of the upstream dedication: `LICENSE-SQLITE`.
-- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Local copy: `LICENSE-SQLITE_VEC`.
+- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: `LICENSE-SQLITE_VEC`.
 - **SQLite `test_demovfs.c`** -- Starting point of the Go-fs VFS bridge, linked only when `modernc.org/sqlite/vfs` is imported. Carries SQLite's own copyright disclaimer.
 
 ## 2. Components used only by the test suite
@@ -184,6 +184,7 @@ in those rows as well.
 | [Apache-2.0 WITH LLVM-exception](LICENSE-3RD-PARTY-NOTICES.md#license-apache-20-with-llvm-exception) | 2 | darwin/amd64, darwin/arm64, windows/arm64 |
 | [BSD, one paragraph](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-one-paragraph) | 1 | illumos/amd64 |
 | [BSD-2-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause) | 32 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x, netbsd/amd64, openbsd/amd64, openbsd/arm64 |
+| [BSD-2-Clause + MIT + public domain](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause-plus-mit-plus-public-domain) | 1 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
 | [BSD-2-Clause-FreeBSD](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause-freebsd) | 9 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64 |
 | [BSD-2-Clause-NetBSD](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-2-clause-netbsd) | 1 | freebsd/arm |
 | [BSD-3-Clause](LICENSE-3RD-PARTY-NOTICES.md#license-bsd-3-clause) | 97 | all |
@@ -203,7 +204,6 @@ in those rows as well.
 | [LGPL-2.1-or-later](LICENSE-3RD-PARTY-NOTICES.md#license-lgpl-21-or-later) | 94 | linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x |
 | [Linux-man-pages-copyleft](LICENSE-3RD-PARTY-NOTICES.md#license-linux-man-pages-copyleft) | 1 | linux/386, linux/amd64, linux/arm, linux/arm64, linux/loong64, linux/ppc64le, linux/riscv64, linux/s390x |
 | [MIT](LICENSE-3RD-PARTY-NOTICES.md#license-mit) | 3 | all |
-| [MIT + public domain](LICENSE-3RD-PARTY-NOTICES.md#license-mit-plus-public-domain) | 1 | darwin/amd64, darwin/arm64, freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64, windows/386, windows/amd64, windows/arm64 |
 | [copyright notice only](LICENSE-3RD-PARTY-NOTICES.md#license-copyright-notice-only) | 49 | darwin/amd64, darwin/arm64, illumos/amd64 |
 | [no license recognized](LICENSE-3RD-PARTY-NOTICES.md#license-no-license-recognized) | 1 | illumos/amd64 |
 | [permission notice: use, copy, modify, distribute](LICENSE-3RD-PARTY-NOTICES.md#license-permission-notice-use-copy-modify-distribute) | 2 | freebsd/386, freebsd/amd64, freebsd/arm, freebsd/arm64, illumos/amd64, netbsd/amd64, openbsd/amd64, openbsd/arm64 |

@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "modernc.org/sqlite",
-  "documentNamespace": "https://gitlab.com/cznic/sqlite/-/spdx/8b98422b7c248e05fd1724aa2c06871432abf35f0e7d519aa9ad65a790d5ffe6",
+  "documentNamespace": "https://gitlab.com/cznic/sqlite/-/spdx/e44029fb1532da6f29b950112c884ca18404d7f60769618abf4923a8753e0902",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -630,7 +630,7 @@
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "copyrightText": "Copyright (c) 2024 Alex Garcia",
-      "comment": "C source transpiled to Go by modernc.org/ccgo and committed to this repository; it appears in no Go module graph. Vector-search extension, linked only when modernc.org/sqlite/vec is imported. Local copy: LICENSE-SQLITE_VEC.",
+      "comment": "C source transpiled to Go by modernc.org/ccgo and committed to this repository; it appears in no Go module graph. Vector-search extension, linked only when modernc.org/sqlite/vec is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: LICENSE-SQLITE_VEC.",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
