@@ -39,7 +39,7 @@ This is the field worth reading first, and the one a module list cannot fill in:
 
 | Components | CycloneDX `scope` | SPDX relationship | Meaning |
 | --- | --- | --- | --- |
-| 16 | `required` | `DEPENDS_ON` / `CONTAINS` | Linked into a program that imports this driver, on at least one of the targets the builders test. The notes under the first table of the inventory say which components are not linked on all of them, or only with an optional package. The licenses of those your target links are the ones you carry when you redistribute. |
+| 16 | `required` | `DEPENDS_ON` / `CONTAINS` | Linked into a program that imports this driver, on at least one of the targets the builders test. The notes under the table of section 1 below say which components are not linked on all of them, or only with an optional package. The licenses of those your target links are the ones you carry when you redistribute. |
 | 2 | `optional` | `TEST_DEPENDENCY_OF` | Compiled into this repository's own tests only. Never reaches your program. |
 | 15 | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |
 | 1 | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |
