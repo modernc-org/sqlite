@@ -79,10 +79,11 @@ editor:
 	cd licensegen && go build -tags none -o /dev/null .
 	cd attestgen && go build -tags none -o /dev/null .
 
-# Regenerate LICENSE-3RD-PARTY.md, SBOM.md and the two machine-readable SBOMs
-# from the module graph and the vendored C. Run after any dependency bump or
-# re-vendoring. `./licgen -check` writes nothing and fails if any of the four
-# committed files is stale; that is the form for CI.
+# Regenerate LICENSE-3RD-PARTY.md, LICENSE-3RD-PARTY-NOTICES.md, SBOM.md and
+# the two machine-readable SBOMs from the module graph, the vendored C and the
+# generated code. Run after any dependency bump or re-vendoring.
+# `./licgen -check` writes nothing and fails if any of the five committed files
+# is stale; that is the form for CI.
 licenses: sbom
 
 sbom:

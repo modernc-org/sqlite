@@ -8,8 +8,9 @@ same inventory as [LICENSE-3RD-PARTY.md](LICENSE-3RD-PARTY.md):
 | [`sbom.cdx.json`](sbom.cdx.json) | CycloneDX 1.6 | Scanners and policy engines. Carries `pedigree` notes and per-component `scope`. |
 | [`sbom.spdx.json`](sbom.spdx.json) | SPDX 2.3 | License and provenance review. Carries precise relationships and the full text of every non-standard license. |
 | [`LICENSE-3RD-PARTY.md`](LICENSE-3RD-PARTY.md) | Markdown | People. Full license texts, transitively flattened. |
+| [`LICENSE-3RD-PARTY-NOTICES.md`](LICENSE-3RD-PARTY-NOTICES.md) | Markdown | Reviews of the sources. Every copyright and license notice in the comments of the Go sources, verbatim. |
 
-This page is generated too. Regenerate all four documents with `make sbom`; `licgen -check`
+This page is generated too. Regenerate all five documents with `make sbom`; `licgen -check`
 writes nothing and fails if any of them is stale, which is the form to run in CI.
 
 ## Why this is not what a stock Go SBOM tool produces
@@ -43,11 +44,12 @@ This is the field worth reading first, and the one a module list cannot fill in:
 | 15 | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |
 | 1 | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |
 
-The distinction is not academic. The only copyleft-adjacent license anywhere in this
-project, MPL-2.0, sits in the third group: `github.com/hashicorp/golang-lru/v2`, reached
-through `modernc.org/libc`'s `go.mod` and in no import closure. A scanner that reads the
-module graph will flag it; these documents say plainly that nothing of it is compiled
-in.
+The distinction is not academic. The only copyleft-adjacent license of any component,
+MPL-2.0, sits in the third group: `github.com/hashicorp/golang-lru/v2`, reached through
+`modernc.org/libc`'s `go.mod` and in no import closure. A scanner that reads the module
+graph will flag it; these documents say plainly that nothing of it is compiled in.
+Copyleft licenses also appear in notices in comments of the Go sources, which section 5
+of LICENSE-3RD-PARTY.md lists.
 
 ## Inventory
 
@@ -82,7 +84,7 @@ embedded in both JSON documents as well.
 - **github.com/remyoudompheng/bigfft** -- Linked on every target but linux/loong64 and linux/riscv64.
 - **SQLite** -- The SQLite C amalgamation, translated to Go by `modernc.org/ccgo`. Local copy of the upstream dedication: `LICENSE-SQLITE`.
 - **SQLite `test_demovfs.c`** -- Starting point of the Go-fs VFS bridge, linked only when `modernc.org/sqlite/vfs` is imported. Carries SQLite's own copyright disclaimer.
-- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Local copy: `LICENSE-SQLITE_VEC`.
+- **sqlite-vec** -- Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: `LICENSE-SQLITE_VEC`.
 
 ### 2. Components used only by the test suite
 

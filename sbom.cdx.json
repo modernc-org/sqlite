@@ -197,7 +197,7 @@
       "bom-ref": "pkg:github/asg017/sqlite-vec@v0.1.9",
       "name": "sqlite-vec",
       "version": "v0.1.9",
-      "description": "Vector-search extension, linked only when modernc.org/sqlite/vec is imported. Local copy: LICENSE-SQLITE_VEC.",
+      "description": "Vector-search extension, linked only when modernc.org/sqlite/vec is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: LICENSE-SQLITE_VEC.",
       "scope": "required",
       "purl": "pkg:github/asg017/sqlite-vec@v0.1.9",
       "licenses": [

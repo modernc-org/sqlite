@@ -5,8 +5,11 @@
 //go:build none
 // +build none
 
-// Command licensegen regenerates LICENSE-3RD-PARTY.md from the module graph
-// and from the third-party material vendored in this repository.
+// Command licensegen regenerates LICENSE-3RD-PARTY.md from the module graph,
+// from the third-party material vendored in this repository and from the
+// notices the generated code carries, LICENSE-3RD-PARTY-NOTICES.md with the
+// texts of those notices (headers.go), and the SBOM documents from the same
+// inventory.
 //
 // Usage:
 //
@@ -14,7 +17,7 @@
 //
 // or, by hand:
 //
-//	cd licensegen && go build -o ../licgen main.go
+//	cd licensegen && go build -tags none -o ../licgen .
 //	./licgen [-C dir] [-o file] [-check]
 //
 // -check writes nothing and exits non-zero if the file on disk is not what the
@@ -58,6 +61,7 @@ var (
 	oMD    = flag.String("sbom-md", "SBOM.md", "SBOM overview document, relative to -C")
 	oCDX   = flag.String("sbom-cdx", "sbom.cdx.json", "CycloneDX SBOM, relative to -C")
 	oSPDX  = flag.String("sbom-spdx", "sbom.spdx.json", "SPDX SBOM, relative to -C")
+	oNotes = flag.String("notices", noticesFile, "texts of the notices in the generated code, relative to -C")
 	oCheck = flag.Bool("check", false, "do not write; exit non-zero if the file is stale")
 
 	root string
@@ -97,8 +101,9 @@ var sectionIntro = [numModSections]string{
 	secGraph: "Reachable in the module graph -- `go list -m all` reports them, and the Go module " +
 		"proxy will fetch them -- but no package of theirs is compiled into the library or into its " +
 		"tests. They are listed for completeness, because tools that read `go.sum` or an SBOM " +
-		"generated from the module graph will report them. Note in particular that the only " +
-		"copyleft-adjacent license anywhere in this project, MPL-2.0, appears here and only here. " +
+		"generated from the module graph will report them. Note in particular that MPL-2.0, the only " +
+		"copyleft-adjacent license of any component, appears here and only here; copyleft licenses " +
+		"named in comments of the Go sources are in section 5. " +
 		"`modernc.org/ccgo` and `modernc.org/cc` are in this section because `modernc.org/libc` " +
 		"requires them; they are separately the transpilers that produced the Go code in `lib/` and " +
 		"`vec/`, but that happens in the sibling `libsqlite3` repository, not in any build of this one.",
@@ -834,6 +839,7 @@ func collect() {
 
 	collectVendored()
 	collectRepo()
+	collectHeaders()
 }
 
 func viaOf(path string, req map[string][]string) string {
@@ -885,7 +891,7 @@ func collectVendored() {
 		url:     "https://github.com/asg017/sqlite-vec",
 		via:     "transpiled into `vec/`",
 		purl:    "pkg:github/asg017/sqlite-vec@" + vecVer,
-		note:    "Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Local copy: `LICENSE-SQLITE_VEC`.",
+		note:    "Vector-search extension, linked only when `modernc.org/sqlite/vec` is imported. Dual-licensed Apache-2.0 OR MIT upstream and used here under MIT. Local copy: `LICENSE-SQLITE_VEC`.",
 	}
 	c.files = append(c.files, newLicFile("LICENSE-SQLITE_VEC", "sqlite-vec "+vecVer, mustRead(filepath.Join(root, "LICENSE-SQLITE_VEC"))))
 	add(c)
@@ -1056,6 +1062,7 @@ func generate() string {
 		p("- [%s](#%s)", sectionTitle[i], anchor(sectionTitle[i]))
 	}
 	p("- [4. Third-party material in the repository, outside any build](#4-third-party-material-in-the-repository-outside-any-build)")
+	p("- [%s](#%s)", headerSectionTitle, anchor(headerSectionTitle))
 	p("- [Appendix A: license texts](#appendix-a-license-texts)")
 	if len(inherits) != 0 {
 		p("- [Appendix B: inherited third-party notices](#appendix-b-inherited-third-party-notices)")
@@ -1128,6 +1135,7 @@ func generate() string {
 	p("")
 	p("%s", wrap("`vendor_libs/` is a second, self-contained Go module holding the regeneration tool "+
 		"invoked by `make vendor`. Its own dependencies are a subset of the modules already listed above."))
+	headerSection(p)
 
 	p("")
 	p("## Appendix A: license texts")
@@ -1254,6 +1262,7 @@ func main() {
 		{*oMD, generateSBOMmd()},
 		{*oCDX, generateCDX()},
 		{*oSPDX, generateSPDX()},
+		{*oNotes, generateNotices()},
 	}
 	stale := false
 	for _, o := range outs {
@@ -1287,7 +1296,7 @@ func main() {
 		return
 	}
 
-	fmt.Printf("%d components, %d license texts, %d inherited notice files -> %s, %s, %s, %s\n",
-		len(sections[0])+len(sections[1])+len(sections[2])+len(repoItems), len(groups), len(inherits),
-		*oOut, *oMD, *oCDX, *oSPDX)
+	fmt.Printf("%d components, %d license texts, %d inherited notice files, %d notices in comments -> %s, %s, %s, %s, %s\n",
+		len(sections[0])+len(sections[1])+len(sections[2])+len(repoItems), len(groups), len(inherits), len(headerNotices),
+		*oOut, *oMD, *oCDX, *oSPDX, *oNotes)
 }

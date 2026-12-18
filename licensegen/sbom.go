@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -640,8 +641,9 @@ func generateSBOMmd() string {
 	p("| [`sbom.cdx.json`](sbom.cdx.json) | CycloneDX 1.6 | Scanners and policy engines. Carries `pedigree` notes and per-component `scope`. |")
 	p("| [`sbom.spdx.json`](sbom.spdx.json) | SPDX 2.3 | License and provenance review. Carries precise relationships and the full text of every non-standard license. |")
 	p("| [`LICENSE-3RD-PARTY.md`](LICENSE-3RD-PARTY.md) | Markdown | People. Full license texts, transitively flattened. |")
+	p("| [`%s`](%s) | Markdown | Reviews of the sources. Every copyright and license notice in the comments of the Go sources, verbatim. |", filepath.Base(*oNotes), docLink(*oMD, *oNotes))
 	p("")
-	p("This page is generated too. Regenerate all four documents with `make sbom`; `licgen -check`")
+	p("This page is generated too. Regenerate all five documents with `make sbom`; `licgen -check`")
 	p("writes nothing and fails if any of them is stale, which is the form to run in CI.")
 	p("")
 	p("## Why this is not what a stock Go SBOM tool produces")
@@ -672,10 +674,11 @@ func generateSBOMmd() string {
 	p("| %d | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |", graph)
 	p("| %d | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |", len(repoComps))
 	p("")
-	p("%s", wrap("The distinction is not academic. The only copyleft-adjacent license anywhere in this "+
-		"project, MPL-2.0, sits in the third group: `github.com/hashicorp/golang-lru/v2`, reached through "+
+	p("%s", wrap("The distinction is not academic. The only copyleft-adjacent license of any component, "+
+		"MPL-2.0, sits in the third group: `github.com/hashicorp/golang-lru/v2`, reached through "+
 		"`modernc.org/libc`'s `go.mod` and in no import closure. A scanner that reads the module graph will "+
-		"flag it; these documents say plainly that nothing of it is compiled in."))
+		"flag it; these documents say plainly that nothing of it is compiled in. Copyleft licenses also "+
+		"appear in notices in comments of the Go sources, which section 5 of LICENSE-3RD-PARTY.md lists."))
 	p("")
 	p("## Inventory")
 	p("")

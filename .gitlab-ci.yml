@@ -4,11 +4,12 @@
 # farm, not here; see HACKING.md. This pipeline exists for three things that
 # need no build of the transpiled code:
 #
-# - LICENSE-3RD-PARTY.md, SBOM.md, sbom.cdx.json and sbom.spdx.json are
-#   generated from the module graph, the vendored C and what each target of
-#   builder.json links, so a dependency bump or a re-vendoring silently makes
-#   all four wrong. licgen -check regenerates them in memory and fails if what
-#   is committed differs.
+# - LICENSE-3RD-PARTY.md, LICENSE-3RD-PARTY-NOTICES.md, SBOM.md,
+#   sbom.cdx.json and sbom.spdx.json are generated from the module graph, the
+#   vendored C, what each target of builder.json links and the notices in the
+#   comments of the Go sources, so a dependency bump, a re-vendoring or a new
+#   import silently makes all five wrong. licgen -check regenerates them in
+#   memory and fails if what is committed differs.
 # - vendor.json records where lib/ and vec/ came from and a digest of them; see
 #   internal/vendorstamp. It fails when a re-vendoring was not stamped, a
 #   stamp says a sibling checkout was dirty, or generated files were edited by
@@ -21,8 +22,10 @@
 #   the tag is; it can only refuse to sign, and then the job is red. See
 #   VERIFYING.md.
 #
-# Each check job runs only when something that feeds it changes, so ordinary
-# commits cost no CI minutes.
+# generated-docs runs in every merge request and master pipeline: what feeds
+# it includes any Go file whose imports change the package set, and the check
+# takes seconds. The other check jobs run only when something that feeds them
+# changes.
 
 stages:
   - check
@@ -38,21 +41,6 @@ workflow:
     - if: $CI_COMMIT_BRANCH
     - if: $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/
 
-.generated-docs-inputs: &generated-docs-inputs
-  - go.mod
-  - go.sum
-  - builder.json           # the targets the components are classified for
-  - licensegen/**/*
-  - lib/sqlite.go          # holds SQLITE_VERSION
-  - vec/vec.go             # holds m_SQLITE_VEC_VERSION
-  - LICENSE-SQLITE
-  - LICENSE-SQLITE_VEC
-  - LICENSE-3RD-PARTY.md
-  - SBOM.md
-  - sbom.cdx.json
-  - sbom.spdx.json
-  - .gitlab-ci.yml
-
 generated-docs:
   stage: check
   # The documents do not depend on the platform of the machine: what is linked
@@ -65,9 +53,7 @@ generated-docs:
   interruptible: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes: *generated-docs-inputs
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      changes: *generated-docs-inputs
   script:
     - cd licensegen && go vet -tags none . && go test -tags none . && go build -tags none -o ../licgen .
     - cd "$CI_PROJECT_DIR"
