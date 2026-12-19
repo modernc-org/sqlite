@@ -45,6 +45,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -229,6 +230,10 @@ var (
 
 	// allTargets is the GOOS/GOARCH pairs the components are classified for.
 	allTargets []string
+
+	// mainModule is the path of this module, which is the import path of the
+	// driver, its root package.
+	mainModule string
 )
 
 // --------------------------------------------------------------------- go(1)
@@ -381,58 +386,226 @@ func modSet(env []string, args ...string) map[string]bool {
 	return r
 }
 
-// goListModules returns the modules that have a package in a program importing
-// this driver built for target, or, with test set, in the tests of this
-// repository built for it.
-func goListModules(target string, test bool) map[string]bool {
+// A targetUse is what the builds for one target do with the modules.
+type targetUse struct {
+	root   map[string]bool            // linked into a program that imports the driver
+	with   map[string]map[string]bool // by importable package of this module: linked into a program that imports it
+	tested map[string]bool            // linked into the tests of this repository
+}
+
+// goListUse asks go list what the builds for target link.
+func goListUse(target string) targetUse {
 	goos, goarch, _ := strings.Cut(target, "/")
 	// GOFLAGS is emptied: build tags in it change what a target links, and the
 	// documents describe the default build.
 	env := []string{"GOOS=" + goos, "GOARCH=" + goarch, "CGO_ENABLED=0", "GOFLAGS="}
-	const f = "{{if .Module}}{{.Module.Path}}{{end}}"
-	if test {
-		return modSet(env, "list", "-deps", "-test", "-f", f, "./...")
-	}
-
-	return modSet(env, "list", "-deps", "-f", f, ".")
+	root, with := closures(mainModule,
+		runEnv(env, "list", "-deps", "-f", "{{.ImportPath}}\t{{if .Module}}{{.Module.Path}}{{end}}", "./..."),
+		runEnv(env, "list", "-f", "{{.ImportPath}}\t{{.Name}}\t{{join .Deps \" \"}}", "./..."))
+	return targetUse{root, with, modSet(env, "list", "-deps", "-test", "-f", "{{if .Module}}{{.Module.Path}}{{end}}", "./...")}
 }
 
-// usage asks list about every target and returns, for each module, the targets
-// whose programs link it, and the modules some target compiles into this
-// repository's tests.
+// closures reads two listings of `go list ./...` for one target: modules, with
+// -deps, a line "import path<TAB>module path" for every package of a build,
+// and pkgs, a line "import path<TAB>package name<TAB>dependencies" for every
+// package of this module. It returns the modules the root package of the
+// module links, and for every other package of the module that a program can
+// import, the modules that package links.
+//
+// A program can import a package that is not a command and has no element
+// named internal in its path: lib, pcache, vec, vfs, vfs/xts and vtab today.
+// A module that only one of them links is linked into a program all the same,
+// when that package is imported.
+//
+// The pattern ./... does not match a directory named testdata or one whose
+// name begins with "." or "_", so a package placed in one is not asked.
+func closures(main, modules, pkgs string) (root map[string]bool, with map[string]map[string]bool) {
+	modOf := map[string]string{}
+	for _, line := range strings.Split(modules, "\n") {
+		if f := strings.Split(line, "\t"); len(f) == 2 && f[1] != "" {
+			modOf[f[0]] = f[1]
+		}
+	}
+	root, with = map[string]bool{}, map[string]map[string]bool{}
+	seenRoot := false
+	for _, line := range strings.Split(pkgs, "\n") {
+		f := strings.Split(line, "\t")
+		if len(f) != 3 {
+			continue
+		}
+
+		path, name := f[0], f[1]
+		if name == "main" || slices.Contains(strings.Split(path, "/"), "internal") {
+			continue
+		}
+
+		set := map[string]bool{}
+		for _, dep := range strings.Fields(f[2]) {
+			if m := modOf[dep]; m != "" && m != main {
+				set[m] = true
+			}
+		}
+		if path == main {
+			root, seenRoot = set, true
+			continue
+		}
+
+		with[path] = set
+	}
+	if !seenRoot {
+		log.Fatalf("go list ./...: the root package %s is not in the listing", main)
+	}
+
+	return root, with
+}
+
+// A linkage says where a module is linked into a program.
+type linkage struct {
+	root map[string]bool            // the targets where importing the driver links it
+	with map[string]map[string]bool // by importable package: the targets where only importing that package does
+}
+
+// linked reports whether some program links the module on some target.
+func (l *linkage) linked() bool {
+	if l == nil {
+		return false
+	}
+
+	if len(l.root) != 0 {
+		return true
+	}
+
+	for _, on := range l.with {
+		if len(on) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// usage asks use about every target and returns, for each module, where it is
+// linked, and the modules some target compiles into this repository's tests.
 //
 // A program for one target does not link what a program for another does:
 // modernc.org/libc imports different modules on linux than elsewhere. Asking
 // for the host alone made the documents say what is true of that one platform,
 // and made them differ with the machine that generated them.
-func usage(targets []string, list func(target string, test bool) map[string]bool) (linkedOn map[string]map[string]bool, tested map[string]bool) {
-	linkedOn = map[string]map[string]bool{}
+func usage(targets []string, use func(target string) targetUse) (links map[string]*linkage, tested map[string]bool) {
+	links = map[string]*linkage{}
 	tested = map[string]bool{}
-	for _, t := range targets {
-		for m := range list(t, false) {
-			if linkedOn[m] == nil {
-				linkedOn[m] = map[string]bool{}
-			}
-			linkedOn[m][t] = true
+	get := func(m string) *linkage {
+		if links[m] == nil {
+			links[m] = &linkage{root: map[string]bool{}, with: map[string]map[string]bool{}}
 		}
-		for m := range list(t, true) {
+		return links[m]
+	}
+	for _, t := range targets {
+		u := use(t)
+		for m := range u.root {
+			get(m).root[t] = true
+		}
+		for pkg, mods := range u.with {
+			for m := range mods {
+				if u.root[m] {
+					continue
+				}
+
+				l := get(m)
+				if l.with[pkg] == nil {
+					l.with[pkg] = map[string]bool{}
+				}
+				l.with[pkg][t] = true
+			}
+		}
+		for m := range u.tested {
 			tested[m] = true
 		}
 	}
-	return linkedOn, tested
+	return links, tested
 }
 
 // sectionOf files a module by what the targets do with it: linked into a
-// program on at least one of them, else compiled into this repository's tests
-// on at least one, else in the module graph only.
-func sectionOf(linkedOn map[string]bool, tested bool) sectionID {
+// program on at least one of them, by the driver or by a package of this
+// module a program can import, else compiled into this repository's tests on
+// at least one, else in the module graph only.
+func sectionOf(l *linkage, tested bool) sectionID {
 	switch {
-	case len(linkedOn) != 0:
+	case l.linked():
 		return secLinked
 	case tested:
 		return secTest
 	}
 	return secGraph
+}
+
+// linkedWhere says where a module is linked, for the notes: "" if importing
+// the driver links it on every target, "on every target but linux" if on some,
+// "only when `modernc.org/sqlite/vec` is imported" if only a package of this
+// module does, and both joined when the package adds targets: "on every target
+// but linux; on linux only when `modernc.org/sqlite/vec` is imported".
+//
+// On one target any of the packages that link the module there is enough, so
+// a target is named once, with all of them: "on darwin only when `a` or `b`
+// is imported; on every target but darwin only when `b` is imported".
+func linkedWhere(l *linkage, all []string) string {
+	if !l.linked() || len(l.root) == len(all) {
+		return ""
+	}
+
+	// The targets where the driver alone does not link the module, grouped by
+	// the packages that do, in the order of all.
+	var keys []string
+	regions := map[string][]string{}
+	for _, t := range all {
+		if l.root[t] {
+			continue
+		}
+
+		var pkgs []string
+		for pkg, on := range l.with {
+			if on[t] {
+				pkgs = append(pkgs, "`"+pkg+"`")
+			}
+		}
+		if len(pkgs) == 0 {
+			continue
+		}
+
+		sort.Strings(pkgs)
+		k := anyOf(pkgs)
+		if regions[k] == nil {
+			keys = append(keys, k)
+		}
+		regions[k] = append(regions[k], t)
+	}
+
+	// One clause of several names its targets without "only": the others
+	// name more.
+	several := len(keys) > 1 || len(l.root) != 0 && len(keys) != 0
+	var clauses []string
+	if len(l.root) != 0 {
+		p := linkedPhrase(l.root, all)
+		if several {
+			p = strings.TrimPrefix(p, "only ")
+		}
+		clauses = append(clauses, p)
+	}
+	for _, k := range keys {
+		when := "only when " + k + " is imported"
+		on := map[string]bool{}
+		for _, t := range regions[k] {
+			on[t] = true
+		}
+		switch {
+		case several:
+			clauses = append(clauses, strings.TrimPrefix(linkedPhrase(on, all), "only ")+" "+when)
+		case len(on) == len(all):
+			clauses = append(clauses, when)
+		default:
+			clauses = append(clauses, when+", and then "+linkedPhrase(on, all))
+		}
+	}
+	return strings.Join(clauses, "; ")
 }
 
 // linkedPhrase says on which of the targets in all a module is linked, given
@@ -488,8 +661,8 @@ func byOS(list, all []string) (r []string) {
 	return r
 }
 
-// moduleNote is the note of a module linked on some targets only, given the
-// phrase of linkedPhrase; "" for one linked on all of them.
+// moduleNote is the note of a module that importing the driver does not link
+// on every target, given the phrase of linkedWhere; "" for one it does.
 func moduleNote(on string) string {
 	if on == "" {
 		return ""
@@ -499,13 +672,23 @@ func moduleNote(on string) string {
 }
 
 // inheritedNote is the note of an upstream reached through the notices of the
-// module owner, when that module is linked on some targets only.
+// module owner, when importing the driver does not link that module on every
+// target.
 func inheritedNote(owner, on string) string {
 	if on == "" {
 		return ""
 	}
 
 	return "Reached through `" + owner + "`, which is linked " + on + "."
+}
+
+// anyOf joins alternatives as prose: "a", "a or b", "a, b or c".
+func anyOf(s []string) string {
+	if n := len(s); n > 2 {
+		return strings.Join(s[:n-1], ", ") + " or " + s[n-1]
+	}
+
+	return strings.Join(s, " or ")
 }
 
 // enumerate joins a list as prose: "a", "a and b", "a, b and c".
@@ -772,7 +955,12 @@ func collect() {
 	}
 
 	allTargets = targets()
-	linkedOn, tested := usage(allTargets, goListModules)
+	for _, m := range mods {
+		if m.Main {
+			mainModule = m.Path
+		}
+	}
+	links, tested := usage(allTargets, goListUse)
 	req := requirers()
 
 	for _, m := range mods {
@@ -784,11 +972,8 @@ func collect() {
 			log.Fatalf("%s@%s: not in the module cache", m.Path, m.Version)
 		}
 
-		sec := sectionOf(linkedOn[m.Path], tested[m.Path])
-		on := ""
-		if sec == secLinked {
-			on = linkedPhrase(linkedOn[m.Path], allTargets)
-		}
+		sec := sectionOf(links[m.Path], tested[m.Path])
+		on := linkedWhere(links[m.Path], allTargets)
 		c := &component{
 			name:    m.Path,
 			version: m.Version,
@@ -839,7 +1024,58 @@ func collect() {
 
 	collectVendored()
 	collectRepo()
+	checkProse()
 	collectHeaders()
+}
+
+// notCompiled are the modules that the intro of section 3 and SBOM.md name as
+// compiled into nothing.
+var notCompiled = []string{
+	"github.com/hashicorp/golang-lru/v2",
+	"modernc.org/cc/v4",
+	"modernc.org/ccgo/v4",
+}
+
+// checkProse refuses to go on when a sentence of the documents that names a
+// module or a license has stopped being true: the intro of section 3 and
+// SBOM.md say that the modules of notCompiled are compiled into nothing and
+// that MPL-2.0 is the license of no component outside section 3. A new import,
+// in the driver or in a package of this module a program can import, can move
+// one of them, and a license file of this repository can change; the sentences
+// then have to change with it.
+//
+// It checks those two statements and no other. It has to run when every
+// component of sections 1 to 4 is collected. A license text spdxOf does not
+// recognize is labeled "see text" and is left to the reader.
+func checkProse() {
+	if s := staleProse(); s != "" {
+		log.Fatal(s)
+	}
+}
+
+func staleProse() string {
+	const fix = "correct sectionIntro in main.go and generateSBOMmd in sbom.go"
+	for sec := range sections {
+		if sectionID(sec) == secGraph {
+			continue
+		}
+
+		for _, c := range sections[sec] {
+			if slices.Contains(notCompiled, c.name) {
+				return fmt.Sprintf("%s is now in %q, and the intro of section 3 and SBOM.md say it is compiled into nothing: %s, and take it out of notCompiled", c.name, sectionTitle[sec], fix)
+			}
+
+			if strings.Contains(c.licenses(), "MPL") {
+				return fmt.Sprintf("%s (%s) is now in %q, and the intro of section 3 and SBOM.md say MPL-2.0 is the license of no component outside section 3: %s, and this check in staleProse", c.name, c.licenses(), sectionTitle[sec], fix)
+			}
+		}
+	}
+	for _, c := range repoComps {
+		if strings.Contains(c.licenses(), "MPL") {
+			return fmt.Sprintf("%s (%s) is material in the repository, section 4, and the intro of section 3 and SBOM.md say MPL-2.0 is the license of no component outside section 3: %s, and this check in staleProse", c.name, c.licenses(), fix)
+		}
+	}
+	return ""
 }
 
 func viaOf(path string, req map[string][]string) string {
