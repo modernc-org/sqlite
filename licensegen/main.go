@@ -1028,25 +1028,46 @@ func collect() {
 	collectHeaders()
 }
 
+// mplModule is the module SBOM.md names as the component under MPL-2.0.
+const mplModule = "github.com/hashicorp/golang-lru/v2"
+
 // notCompiled are the modules that the intro of section 3 and SBOM.md name as
 // compiled into nothing.
 var notCompiled = []string{
-	"github.com/hashicorp/golang-lru/v2",
+	mplModule,
 	"modernc.org/cc/v4",
 	"modernc.org/ccgo/v4",
 }
 
+// notCopyleft are the labels spdxOf gives to licenses that are not copyleft.
+// The intro of section 3 and SBOM.md call MPL-2.0 the only copyleft-adjacent
+// license of any component, so every license text of every component has to
+// carry one of these or MPL-2.0. A text spdxOf does not recognize, "see text",
+// may be under any license.
+var notCopyleft = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MIT", "public domain"}
+
+// checkedReferences are the attribution references whose targets were read by
+// hand, with what those say. A reference only points at a license, so its
+// label says nothing about it, and one not in this list may point at any.
+var checkedReferences = map[string]string{
+	// modernc.org/memory's LICENSE-LOGO, read 2026-12-19: the original file is
+	// under CC BY 2.5, the retouched one it uses under CC0 1.0.
+	"https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png": "CC-BY-2.5, CC0-1.0",
+}
+
 // checkProse refuses to go on when a sentence of the documents that names a
 // module or a license has stopped being true: the intro of section 3 and
-// SBOM.md say that the modules of notCompiled are compiled into nothing and
-// that MPL-2.0 is the license of no component outside section 3. A new import,
-// in the driver or in a package of this module a program can import, can move
-// one of them, and a license file of this repository can change; the sentences
-// then have to change with it.
+// SBOM.md say that the modules of notCompiled are in section 3, compiled into
+// nothing, that MPL-2.0 is the license of no component outside section 3 and
+// of mplModule in it, and that MPL-2.0 is the only copyleft-adjacent license
+// of any component. A new import, in the driver or in a package of this module
+// a program can import, can move one of them, a version bump can drop one or
+// bring a new license, and a license file of this repository can change; the
+// sentences then have to change with it.
 //
-// It checks those two statements and no other. It has to run when every
-// component of sections 1 to 4 is collected. A license text spdxOf does not
-// recognize is labeled "see text" and is left to the reader.
+// It checks those statements and no other. It has to run when every component
+// of sections 1 to 4 is collected. A license text spdxOf does not recognize
+// stops it too, because what that license is, the generator cannot tell.
 func checkProse() {
 	if s := staleProse(); s != "" {
 		log.Fatal(s)
@@ -1073,6 +1094,53 @@ func staleProse() string {
 	for _, c := range repoComps {
 		if strings.Contains(c.licenses(), "MPL") {
 			return fmt.Sprintf("%s (%s) is material in the repository, section 4, and the intro of section 3 and SBOM.md say MPL-2.0 is the license of no component outside section 3: %s, and this check in staleProse", c.name, c.licenses(), fix)
+		}
+	}
+
+	// The modules the sentences name in section 3 are there, and the one they
+	// name for MPL-2.0 is under it.
+	for _, m := range notCompiled {
+		i := slices.IndexFunc(sections[secGraph], func(c *component) bool { return c.name == m })
+		switch {
+		case i < 0:
+			return fmt.Sprintf("%s is no longer in %q, and the intro of section 3 and SBOM.md name it there: %s, and take it out of notCompiled", m, sectionTitle[secGraph], fix)
+		case m == mplModule && !strings.Contains(sections[secGraph][i].licenses(), "MPL-2.0"):
+			return fmt.Sprintf("%s (%s) is no longer under MPL-2.0, and SBOM.md names it as the component that is: %s", m, sections[secGraph][i].licenses(), fix)
+		}
+	}
+
+	// No license text of any component, section 3 included, is copyleft but
+	// MPL-2.0.
+	const only = "and the intro of section 3 and SBOM.md say MPL-2.0 is the only copyleft-adjacent license of any component"
+	check := func(c *component, label, text string) string {
+		ref := strings.TrimSpace(text)
+		switch {
+		case label == "MPL-2.0" || slices.Contains(notCopyleft, label):
+			return ""
+		case label == "attribution reference" && checkedReferences[ref] != "":
+			return ""
+		case label == "attribution reference":
+			return fmt.Sprintf("%s points at %s for a license nobody has read, %s: read what it points at and add it to checkedReferences, or if it is copyleft, %s", c.name, ref, only, fix)
+		}
+		return fmt.Sprintf("%s has a license text labeled %q, %s: read the text; if it is not copyleft, teach spdxOf its name and add that to notCopyleft, and if it is, %s", c.name, label, only, fix)
+	}
+	var all []*component
+	for _, v := range sections {
+		all = append(all, v...)
+	}
+	for _, c := range append(all, repoComps...) {
+		if c.inh != nil {
+			if s := check(c, c.inh.spdx, c.inh.body); s != "" {
+				return s
+			}
+
+			continue
+		}
+
+		for _, f := range c.files {
+			if s := check(c, f.grp.spdx, f.text); s != "" {
+				return s
+			}
 		}
 	}
 	return ""

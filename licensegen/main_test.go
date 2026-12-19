@@ -240,10 +240,11 @@ func TestStaleProse(t *testing.T) {
 	lic := func(spdx string) []*licFile { return []*licFile{{grp: &licGroup{spdx: spdx}}} }
 	lru := &component{name: "github.com/hashicorp/golang-lru/v2", files: lic("MPL-2.0")}
 	cc := &component{name: "modernc.org/cc/v4", files: lic("BSD-3-Clause")}
+	ccgo := &component{name: "modernc.org/ccgo/v4", files: lic("BSD-3-Clause")}
 	plain := &component{name: "example.com/plain", files: lic("MIT")}
 	mpl := &component{name: "example.com/other", files: lic("MPL-2.0")}
 
-	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {lru, cc, mpl}}
+	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {lru, cc, ccgo, mpl}}
 	if g := staleProse(); g != "" {
 		t.Errorf("the tree as the prose describes it: %q, want nothing", g)
 	}
@@ -254,7 +255,7 @@ func TestStaleProse(t *testing.T) {
 		t.Errorf("a module the prose calls not compiled is linked: %q", g)
 	}
 
-	sections = [numModSections][]*component{secTest: {mpl}, secGraph: {lru, cc}}
+	sections = [numModSections][]*component{secTest: {mpl}, secGraph: {lru, cc, ccgo}}
 	if g := staleProse(); !strings.Contains(g, "example.com/other (MPL-2.0) is now in") || !strings.Contains(g, "the license of no component outside section 3") {
 		t.Errorf("an MPL component is in the tests: %q", g)
 	}
@@ -269,13 +270,13 @@ func TestStaleProse(t *testing.T) {
 	// MPL next to another license of the same component, and MPL of an
 	// upstream reached through a module.
 	two := &component{name: "example.com/two", files: append(lic("MIT"), lic("MPL-2.0")...)}
-	sections = [numModSections][]*component{secLinked: {plain, two}, secGraph: {lru, cc}}
+	sections = [numModSections][]*component{secLinked: {plain, two}, secGraph: {lru, cc, ccgo}}
 	if g := staleProse(); !strings.Contains(g, "example.com/two (MIT, MPL-2.0) is now in") {
 		t.Errorf("a component with MPL among its licenses: %q", g)
 	}
 
 	up := &component{name: "upstream", kind: "inherited", inh: &inheritEntry{name: "upstream", spdx: "MPL-2.0"}}
-	sections = [numModSections][]*component{secLinked: {plain, up}, secGraph: {lru, cc}}
+	sections = [numModSections][]*component{secLinked: {plain, up}, secGraph: {lru, cc, ccgo}}
 	if g := staleProse(); !strings.Contains(g, "upstream (MPL-2.0) is now in") {
 		t.Errorf("an upstream under MPL reached through a linked module: %q", g)
 	}
@@ -283,7 +284,7 @@ func TestStaleProse(t *testing.T) {
 	// The components added after the modules count too: the transpiled C in
 	// section 1 and the material of section 4.
 	vendored := &component{name: "sqlite-vec", kind: "vendored", files: lic("Apache-2.0"), sec: secLinked}
-	sections = [numModSections][]*component{secLinked: {plain, vendored}, secGraph: {lru, cc}}
+	sections = [numModSections][]*component{secLinked: {plain, vendored}, secGraph: {lru, cc, ccgo}}
 	if g := staleProse(); g != "" {
 		t.Errorf("a vendored component under another license: %q, want nothing", g)
 	}
@@ -294,7 +295,7 @@ func TestStaleProse(t *testing.T) {
 	}
 
 	suite := &component{name: "test suite", kind: "repo", files: lic("public domain"), sec: secGraph}
-	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {lru, cc}}
+	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {lru, cc, ccgo}}
 	repoComps = []*component{suite}
 	if g := staleProse(); g != "" {
 		t.Errorf("repository material under another license: %q, want nothing", g)
@@ -303,6 +304,85 @@ func TestStaleProse(t *testing.T) {
 	suite.files = lic("MPL-2.0")
 	if g := staleProse(); !strings.Contains(g, "test suite (MPL-2.0) is material in the repository") {
 		t.Errorf("repository material under MPL: %q", g)
+	}
+
+	// The modules the prose names in section 3 are there, and the one it
+	// names for MPL-2.0 is under it.
+	repoComps = nil
+	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {lru, cc}}
+	if g := staleProse(); !strings.Contains(g, "modernc.org/ccgo/v4 is no longer in \"3. ") || !strings.Contains(g, "take it out of notCompiled") {
+		t.Errorf("a module the prose names in section 3 is gone: %q", g)
+	}
+
+	bsdLRU := &component{name: mplModule, files: lic("BSD-3-Clause")}
+	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {bsdLRU, cc, ccgo}}
+	if g := staleProse(); !strings.Contains(g, mplModule+" (BSD-3-Clause) is no longer under MPL-2.0") {
+		t.Errorf("the module the prose names for MPL-2.0 is not under it: %q", g)
+	}
+}
+
+// TestStaleProseCopyleft checks the guard of "MPL-2.0, the only
+// copyleft-adjacent license of any component": a license spdxOf does not
+// recognize may be copyleft, in any section, and so may what an unread
+// attribution reference points at.
+func TestStaleProseCopyleft(t *testing.T) {
+	save, saveRepo := sections, repoComps
+	defer func() { sections, repoComps = save, saveRepo }()
+	repoComps = nil
+
+	lic := func(spdx, text string) []*licFile {
+		return []*licFile{{text: text, grp: &licGroup{spdx: spdx}}}
+	}
+	lru := &component{name: mplModule, files: append(lic("MPL-2.0", ""), lic("BSD-3-Clause", "")...)}
+	cc := &component{name: "modernc.org/cc/v4", files: lic("BSD-3-Clause", "")}
+	ccgo := &component{name: "modernc.org/ccgo/v4", files: lic("BSD-3-Clause", "")}
+	graph := func(more ...*component) []*component { return append([]*component{lru, cc, ccgo}, more...) }
+	const only = "the only copyleft-adjacent license of any component"
+
+	unknown := &component{name: "example.com/gpl", files: lic("see text", "GNU GENERAL PUBLIC LICENSE")}
+	for _, sec := range []sectionID{secLinked, secTest, secGraph} {
+		sections = [numModSections][]*component{secGraph: graph()}
+		sections[sec] = append(sections[sec], unknown)
+		if g := staleProse(); !strings.Contains(g, `example.com/gpl has a license text labeled "see text"`) || !strings.Contains(g, only) {
+			t.Errorf("an unrecognized license in %q: %q", sectionTitle[sec], g)
+		}
+	}
+
+	up := &component{name: "upstream", kind: "inherited", inh: &inheritEntry{name: "upstream", spdx: "see text"}}
+	sections = [numModSections][]*component{secLinked: {up}, secGraph: graph()}
+	if g := staleProse(); !strings.Contains(g, `upstream has a license text labeled "see text"`) {
+		t.Errorf("an unrecognized license of an upstream: %q", g)
+	}
+
+	sections = [numModSections][]*component{secGraph: graph()}
+	repoComps = []*component{{name: "test suite", kind: "repo", files: lic("see text", "")}}
+	if g := staleProse(); !strings.Contains(g, `test suite has a license text labeled "see text"`) {
+		t.Errorf("an unrecognized license of repository material: %q", g)
+	}
+
+	// An attribution reference passes when someone has read its target.
+	repoComps = nil
+	const logo = "https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png"
+	memory := &component{name: "modernc.org/memory", files: append(lic("BSD-3-Clause", ""), lic("attribution reference", logo+"\n")...)}
+	sections = [numModSections][]*component{secLinked: {memory}, secGraph: graph()}
+	if g := staleProse(); g != "" {
+		t.Errorf("a checked attribution reference: %q, want nothing", g)
+	}
+
+	other := &component{name: "example.com/logo", files: lic("attribution reference", "https://example.com/logo.png")}
+	sections = [numModSections][]*component{secLinked: {memory, other}, secGraph: graph()}
+	if g := staleProse(); !strings.Contains(g, "example.com/logo points at https://example.com/logo.png") || !strings.Contains(g, "checkedReferences") {
+		t.Errorf("an unread attribution reference: %q", g)
+	}
+
+	// Every label spdxOf gives a license that is not copyleft passes.
+	var all []*licFile
+	for _, v := range notCopyleft {
+		all = append(all, lic(v, "")...)
+	}
+	sections = [numModSections][]*component{secLinked: {{name: "example.com/all", files: all}}, secGraph: graph()}
+	if g := staleProse(); g != "" {
+		t.Errorf("licenses that are not copyleft: %q, want nothing", g)
 	}
 }
 
