@@ -316,72 +316,168 @@ func TestStaleProse(t *testing.T) {
 
 	bsdLRU := &component{name: mplModule, files: lic("BSD-3-Clause")}
 	sections = [numModSections][]*component{secLinked: {plain}, secGraph: {bsdLRU, cc, ccgo}}
-	if g := staleProse(); !strings.Contains(g, mplModule+" (BSD-3-Clause) is no longer under MPL-2.0") {
+	if g := staleProse(); !strings.Contains(g, mplModule+" (BSD-3-Clause) is no longer under MPL-2.0") || !strings.Contains(g, "change mplModule and notCompiled") {
 		t.Errorf("the module the prose names for MPL-2.0 is not under it: %q", g)
 	}
 }
 
-// TestStaleProseCopyleft checks the guard of "MPL-2.0, the only
-// copyleft-adjacent license of any component": a license spdxOf does not
-// recognize may be copyleft, in any section, and so may what an unread
-// attribution reference points at.
-func TestStaleProseCopyleft(t *testing.T) {
-	save, saveRepo := sections, repoComps
-	defer func() { sections, repoComps = save, saveRepo }()
-	repoComps = nil
+// TestCopyleftProse checks the guard of the sentences on copyleft licenses:
+// every text the generator reads, wherever it is, has been read by a person,
+// and holds no copyleft or copyleft-adjacent license, but MPL-2.0 in a file of
+// mplModule and any license in a file under testdata/, which the sentences
+// name.
+func TestCopyleftProse(t *testing.T) {
+	save, saveRepo, saveInh, saveSkipped, saveReviewed := sections, repoComps, inherits, skipped, reviewed
+	defer func() {
+		sections, repoComps, inherits, skipped, reviewed = save, saveRepo, saveInh, saveSkipped, saveReviewed
+	}()
 
-	lic := func(spdx, text string) []*licFile {
-		return []*licFile{{text: text, grp: &licGroup{spdx: spdx}}}
+	const (
+		mit  = "MIT text"
+		bsd  = "BSD text"
+		mpl  = "MPL-2.0 text"
+		gpl  = "GPL-2.0 text"
+		lgpl = "LGPL-2.1 text"
+		logo = "https://example.com/logo"
+	)
+	reviewed = map[string][]string{
+		digest(mit):          {"MIT"},
+		digest(bsd):          {"BSD-3-Clause"},
+		digest(mpl):          {"MPL-2.0"},
+		digest(gpl):          {"GPL-2.0"},
+		digest(lgpl):         {"LGPL-2.1"},
+		digest(logo):         {"CC-BY-2.5"},
+		digest("all"):        notCopyleft,
+		digest("MPL-1.1"):    {"MPL-1.1"},
+		digest("blank line"): {},
 	}
-	lru := &component{name: mplModule, files: append(lic("MPL-2.0", ""), lic("BSD-3-Clause", "")...)}
-	cc := &component{name: "modernc.org/cc/v4", files: lic("BSD-3-Clause", "")}
-	ccgo := &component{name: "modernc.org/ccgo/v4", files: lic("BSD-3-Clause", "")}
-	graph := func(more ...*component) []*component { return append([]*component{lru, cc, ccgo}, more...) }
-	const only = "the only copyleft-adjacent license of any component"
-
-	unknown := &component{name: "example.com/gpl", files: lic("see text", "GNU GENERAL PUBLIC LICENSE")}
-	for _, sec := range []sectionID{secLinked, secTest, secGraph} {
-		sections = [numModSections][]*component{secGraph: graph()}
-		sections[sec] = append(sections[sec], unknown)
-		if g := staleProse(); !strings.Contains(g, `example.com/gpl has a license text labeled "see text"`) || !strings.Contains(g, only) {
-			t.Errorf("an unrecognized license in %q: %q", sectionTitle[sec], g)
+	file := func(label, spdx, text string) *licFile {
+		return &licFile{label: label, text: text, grp: &licGroup{spdx: spdx}}
+	}
+	lru := &component{name: mplModule, files: []*licFile{file("LICENSE", "MPL-2.0", mpl), file("simplelru/LICENSE_list", "BSD-3-Clause", bsd)}}
+	plain := &component{name: "example.com/plain", files: []*licFile{file("LICENSE", "MIT", mit)}}
+	reset := func(more ...*component) {
+		sections = [numModSections][]*component{secLinked: append([]*component{plain}, more...), secGraph: {lru}}
+		repoComps, inherits, skipped = nil, nil, nil
+	}
+	want := func(what string, subs ...string) {
+		t.Helper()
+		g := copyleftProse()
+		for _, s := range subs {
+			if !strings.Contains(g, s) {
+				t.Errorf("%s: %q, want %q in it", what, g, s)
+			}
 		}
 	}
 
-	up := &component{name: "upstream", kind: "inherited", inh: &inheritEntry{name: "upstream", spdx: "see text"}}
-	sections = [numModSections][]*component{secLinked: {up}, secGraph: graph()}
-	if g := staleProse(); !strings.Contains(g, `upstream has a license text labeled "see text"`) {
-		t.Errorf("an unrecognized license of an upstream: %q", g)
+	reset()
+	if g := copyleftProse(); g != "" {
+		t.Errorf("every text read and allowed: %q, want nothing", g)
 	}
 
-	sections = [numModSections][]*component{secGraph: graph()}
-	repoComps = []*component{{name: "test suite", kind: "repo", files: lic("see text", "")}}
-	if g := staleProse(); !strings.Contains(g, `test suite has a license text labeled "see text"`) {
-		t.Errorf("an unrecognized license of repository material: %q", g)
+	// Every text nobody has read is reported, at once: a second file of a
+	// component, repository material, a notice file of a module, whole, and
+	// a file scan skips. The same text in two places is reported once.
+	reset(&component{name: "example.com/two", files: []*licFile{file("LICENSE", "MIT", mit), file("COPYING", "MIT", mit+"\nand the GPL")}})
+	sections[secTest] = []*component{{name: "example.com/again", files: []*licFile{file("LICENSE", "MIT", mit+"\nand the GPL")}}}
+	repoComps = []*component{{name: "test suite", files: []*licFile{file("", "public domain", "unread")}}}
+	inherits = []*inherited{{owner: "example.com/up", label: "NOTICE", body: "no heading at all"}}
+	skipped = []*skippedFile{{owner: "example.com/plain", path: "testdata/x/COPYING", text: "test vectors", testdata: true}}
+	want("unread texts",
+		"4 license texts are not in reviewed",
+		"\t\""+digest(mit+"\nand the GPL")+"\": {}, // example.com/two `COPYING`, example.com/again `LICENSE`\n",
+		"\t\""+digest("unread")+"\": {}, // test suite\n",
+		"\t\""+digest("no heading at all")+"\": {}, // example.com/up `NOTICE`\n",
+		"\t\""+digest("test vectors")+"\": {}, // example.com/plain `testdata/x/COPYING`\n",
+		"copyleftProse in main.go")
+
+	// A component without a license file.
+	reset(&component{name: "example.com/bare"})
+	want("no license file", "example.com/bare has no license file", "\"none found\"", "copyleftProse in main.go")
+
+	// A copyleft license, in the second file of a component, in any section
+	// and in repository material, whatever its label says. The message says
+	// what clears the stop.
+	gplToo := &component{name: "example.com/gpl", files: []*licFile{file("LICENSE", "MIT", mit), file("COPYING", "MIT", gpl)}}
+	for _, sec := range []sectionID{secLinked, secTest, secGraph} {
+		reset()
+		sections[sec] = append(sections[sec], gplToo)
+		want(sectionTitle[sec], "example.com/gpl `COPYING` holds GPL-2.0, as reviewed.go records", "add it to notCopyleft", "copyleftProse in main.go")
 	}
 
-	// An attribution reference passes when someone has read its target.
-	repoComps = nil
-	const logo = "https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png"
-	memory := &component{name: "modernc.org/memory", files: append(lic("BSD-3-Clause", ""), lic("attribution reference", logo+"\n")...)}
-	sections = [numModSections][]*component{secLinked: {memory}, secGraph: graph()}
-	if g := staleProse(); g != "" {
-		t.Errorf("a checked attribution reference: %q, want nothing", g)
+	reset()
+	repoComps = []*component{{name: "test suite", files: []*licFile{file("", "see text", lgpl)}}}
+	want("repository material", "test suite holds LGPL-2.1")
+
+	// A notice file holding one.
+	reset()
+	inherits = []*inherited{{owner: "example.com/up", label: "NOTICE", body: lgpl, entries: []*inheritEntry{{spdx: "see text"}}}}
+	want("a notice file", "example.com/up `NOTICE` holds LGPL-2.1")
+
+	// MPL-2.0 is allowed in a file of mplModule only, and MPL-1.1 nowhere,
+	// though spdxOf labels it MPL-2.0.
+	reset(&component{name: "example.com/mpl", files: []*licFile{file("LICENSE", "MPL-2.0", mpl)}})
+	want("MPL-2.0 of another component", "example.com/mpl `LICENSE` holds MPL-2.0", mplModule+" is the only component under it", "and mplModule")
+
+	reset()
+	lru.files[0].text = "MPL-1.1"
+	want("MPL-1.1 labeled MPL-2.0", mplModule+" `LICENSE` holds MPL-1.1")
+	lru.files[0].text = mpl
+
+	// A skipped file holding a copyleft license is allowed under testdata/,
+	// and the sentence names it; anywhere else it is not.
+	reset()
+	skipped = []*skippedFile{
+		{owner: "example.com/plain", path: "testdata/BSD", text: bsd, testdata: true},
+		{owner: "example.com/plain", path: "testdata/crlibm/COPYING", text: gpl, testdata: true},
+		{owner: "example.com/z", path: "a/testdata/LICENSE", text: lgpl, testdata: true},
+	}
+	if g := copyleftProse(); g != "" {
+		t.Errorf("copyleft under testdata/: %q, want nothing", g)
+	}
+	if g, w := otherLicenses(), "No license file of any other component is copyleft or copyleft-adjacent, except under `testdata/`, "+
+		"which no build compiles and `go mod vendor` does not copy: there `example.com/plain` has GPL-2.0, in `testdata/crlibm/COPYING` "+
+		"and `example.com/z` has LGPL-2.1, in `a/testdata/LICENSE`."; g != w {
+		t.Errorf("the sentence on copyleft under testdata/:\ngot  %q\nwant %q", g, w)
 	}
 
-	other := &component{name: "example.com/logo", files: lic("attribution reference", "https://example.com/logo.png")}
-	sections = [numModSections][]*component{secLinked: {memory, other}, secGraph: graph()}
-	if g := staleProse(); !strings.Contains(g, "example.com/logo points at https://example.com/logo.png") || !strings.Contains(g, "checkedReferences") {
-		t.Errorf("an unread attribution reference: %q", g)
+	skipped = append(skipped, &skippedFile{owner: "example.com/plain", path: "a/b/c/d/COPYING", text: gpl})
+	want("copyleft deeper than scan reads", "example.com/plain `a/b/c/d/COPYING` holds GPL-2.0")
+
+	reset()
+	skipped = []*skippedFile{{owner: "example.com/plain", path: "testdata/BSD", text: bsd, testdata: true}}
+	if g, w := otherLicenses(), "No license file of any other component is copyleft or copyleft-adjacent, under `testdata/` or elsewhere."; g != w {
+		t.Errorf("the sentence with no copyleft under testdata/:\ngot  %q\nwant %q", g, w)
 	}
 
-	// Every label spdxOf gives a license that is not copyleft passes.
-	var all []*licFile
-	for _, v := range notCopyleft {
-		all = append(all, lic(v, "")...)
+	// The label the documents show has to be one of the licenses the reader
+	// found, "see text" included, in a license file and for every entry of a
+	// notice file. A line that names no license does not count as read.
+	reset(&component{name: "example.com/label", files: []*licFile{file("LICENSE", "BSD-3-Clause", mit)}})
+	want("a wrong label", "example.com/label `LICENSE` is labeled \"BSD-3-Clause\" in the documents, but reviewed.go records MIT", "teach spdxOf")
+
+	reset(&component{name: "example.com/label", files: []*licFile{file("LICENSE", "see text", mit)}})
+	want("see text", "is labeled \"see text\"")
+
+	reset()
+	inherits = []*inherited{{owner: "example.com/up", label: "NOTICE", body: mit, entries: []*inheritEntry{{spdx: "MIT"}, {spdx: "BSD-3-Clause"}}}}
+	want("a wrong label of a notice entry", "example.com/up `NOTICE` is labeled \"BSD-3-Clause\"")
+
+	reset(&component{name: "example.com/blank", files: []*licFile{file("LICENSE", "MIT", "blank line")}})
+	want("a line with no license", "example.com/blank `LICENSE`: its line in reviewed.go names no license")
+
+	// An attribution reference passes on what it points at, as recorded.
+	reset(&component{name: "example.com/logo", files: []*licFile{file("LICENSE-LOGO", "attribution reference", logo)}})
+	if g := copyleftProse(); g != "" {
+		t.Errorf("a read attribution reference: %q, want nothing", g)
 	}
-	sections = [numModSections][]*component{secLinked: {{name: "example.com/all", files: all}}, secGraph: graph()}
-	if g := staleProse(); g != "" {
+
+	reset(&component{name: "example.com/logo", files: []*licFile{file("LICENSE-LOGO", "attribution reference", "https://example.com/other")}})
+	want("an unread attribution reference", "1 license text is not in reviewed", "example.com/logo `LICENSE-LOGO`")
+
+	// Every license of notCopyleft passes.
+	reset(&component{name: "example.com/all", files: []*licFile{file("LICENSE", "MIT", "all")}})
+	if g := copyleftProse(); g != "" {
 		t.Errorf("licenses that are not copyleft: %q, want nothing", g)
 	}
 }

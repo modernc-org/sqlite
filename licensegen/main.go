@@ -20,8 +20,10 @@
 //	cd licensegen && go build -tags none -o ../licgen .
 //	./licgen [-C dir] [-o file] [-check]
 //
-// -check writes nothing and exits non-zero if the file on disk is not what the
-// current tree would produce. That is the form to wire into CI.
+// -check writes nothing and exits with status 3 if a file on disk is not what
+// the current tree would produce. That is the form to wire into CI. Any other
+// failure exits with status 1, among them checkProse refusing a sentence of the
+// documents that no longer holds, which no regeneration can fix.
 //
 // The output is deterministic: it carries no timestamp and changes only when
 // the tree's third-party content changes. It does not depend on the platform
@@ -36,6 +38,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -54,6 +58,13 @@ const (
 	defaultOut = "LICENSE-3RD-PARTY.md"
 	noticeMark = "\x00notices\x00"
 	maxDepth   = 3
+
+	// exitStale is the exit status of -check when a document is stale.
+	exitStale = 3
+
+	// otherLicensesMark stands in the intro of section 3 for the sentence
+	// otherLicenses writes.
+	otherLicensesMark = "\x00other licenses\x00"
 )
 
 var (
@@ -63,7 +74,7 @@ var (
 	oCDX   = flag.String("sbom-cdx", "sbom.cdx.json", "CycloneDX SBOM, relative to -C")
 	oSPDX  = flag.String("sbom-spdx", "sbom.spdx.json", "SPDX SBOM, relative to -C")
 	oNotes = flag.String("notices", noticesFile, "texts of the notices in the generated code, relative to -C")
-	oCheck = flag.Bool("check", false, "do not write; exit non-zero if the file is stale")
+	oCheck = flag.Bool("check", false, "do not write; exit with status 3 if a file is stale")
 
 	root string
 
@@ -102,9 +113,9 @@ var sectionIntro = [numModSections]string{
 	secGraph: "Reachable in the module graph -- `go list -m all` reports them, and the Go module " +
 		"proxy will fetch them -- but no package of theirs is compiled into the library or into its " +
 		"tests. They are listed for completeness, because tools that read `go.sum` or an SBOM " +
-		"generated from the module graph will report them. Note in particular that MPL-2.0, the only " +
-		"copyleft-adjacent license of any component, appears here and only here; copyleft licenses " +
-		"named in comments of the Go sources are in section 5. " +
+		"generated from the module graph will report them. Note in particular that MPL-2.0, the " +
+		"license of `" + mplModule + "`, appears here and only here. " + otherLicensesMark +
+		" Copyleft licenses named in comments of the Go sources are in section 5. " +
 		"`modernc.org/ccgo` and `modernc.org/cc` are in this section because `modernc.org/libc` " +
 		"requires them; they are separately the transpilers that produced the Go code in `lib/` and " +
 		"`vec/`, but that happens in the sibling `libsqlite3` repository, not in any build of this one.",
@@ -220,9 +231,22 @@ type repoItem struct {
 	file     *licFile
 }
 
+// A skippedFile is a license or notice file of a module that scan does not
+// read: one under testdata/, vendor/ or node_modules/, or deeper than
+// maxDepth. The documents do not list it, but copyleftProse checks it like
+// every text they do, and otherLicenses names it if it is copyleft and under
+// testdata/.
+type skippedFile struct {
+	owner    string // module path
+	path     string // relative to the module root, slash-separated
+	text     string
+	testdata bool // under a directory named testdata
+}
+
 var (
 	sections  [numModSections][]*component
 	inherits  []*inherited
+	skipped   []*skippedFile
 	repoItems []*repoItem
 	repoComps []*component
 	groups    []*licGroup
@@ -911,6 +935,36 @@ func scan(dir string) (lic []string, not []string) {
 	return lic, not
 }
 
+// unscanned returns the license and notice files of a module directory that
+// scan does not read, given the lists of those it does.
+func unscanned(dir string, read ...[]string) (r []string) {
+	seen := map[string]bool{}
+	for _, v := range read {
+		for _, w := range v {
+			seen[w] = true
+		}
+	}
+	base := filepath.Clean(dir)
+	filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil
+		case d.IsDir() && d.Name() == ".git":
+			return fs.SkipDir
+		case d.IsDir():
+			return nil
+		}
+
+		rel, _ := filepath.Rel(base, path)
+		if (noticeNameRE.MatchString(d.Name()) || licNameRE.MatchString(d.Name())) && !seen[rel] {
+			r = append(r, rel)
+		}
+		return nil
+	})
+	sort.Strings(r)
+	return r
+}
+
 func mustRead(path string) string {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -988,6 +1042,15 @@ func collect() {
 		for _, v := range lic {
 			c.files = append(c.files, newLicFile(filepath.ToSlash(v), m.Path, mustRead(filepath.Join(m.Dir, v))))
 		}
+		for _, v := range unscanned(m.Dir, lic, not) {
+			v := filepath.ToSlash(v)
+			skipped = append(skipped, &skippedFile{
+				owner:    m.Path,
+				path:     v,
+				text:     mustRead(filepath.Join(m.Dir, v)),
+				testdata: slices.Contains(strings.Split(v, "/"), "testdata"),
+			})
+		}
 		sections[sec] = append(sections[sec], c)
 		for _, v := range not {
 			inh := &inherited{
@@ -1039,41 +1102,37 @@ var notCompiled = []string{
 	"modernc.org/ccgo/v4",
 }
 
-// notCopyleft are the labels spdxOf gives to licenses that are not copyleft.
-// The intro of section 3 and SBOM.md call MPL-2.0 the only copyleft-adjacent
-// license of any component, so every license text of every component has to
-// carry one of these or MPL-2.0. A text spdxOf does not recognize, "see text",
-// may be under any license.
-var notCopyleft = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "MIT", "public domain"}
-
-// checkedReferences are the attribution references whose targets were read by
-// hand, with what those say. A reference only points at a license, so its
-// label says nothing about it, and one not in this list may point at any.
-var checkedReferences = map[string]string{
-	// modernc.org/memory's LICENSE-LOGO, read 2026-12-19: the original file is
-	// under CC BY 2.5, the retouched one it uses under CC0 1.0.
-	"https://commons.wikimedia.org/wiki/File:Memory_infra_logo.png": "CC-BY-2.5, CC0-1.0",
-}
+// notCopyleft are the licenses reviewed may record for a text the documents
+// list without making a sentence of theirs false: the intro of section 3 and
+// SBOM.md say that no license file of any component but mplModule is copyleft
+// or copyleft-adjacent outside testdata/. MPL-2.0 may be recorded for
+// mplModule only, and any license for a file under testdata/.
+var notCopyleft = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-2.5", "MIT", "public domain"}
 
 // checkProse refuses to go on when a sentence of the documents that names a
 // module or a license has stopped being true: the intro of section 3 and
 // SBOM.md say that the modules of notCompiled are in section 3, compiled into
-// nothing, that MPL-2.0 is the license of no component outside section 3 and
-// of mplModule in it, and that MPL-2.0 is the only copyleft-adjacent license
-// of any component. A new import, in the driver or in a package of this module
-// a program can import, can move one of them, a version bump can drop one or
-// bring a new license, and a license file of this repository can change; the
-// sentences then have to change with it.
+// nothing, that MPL-2.0 is the license of mplModule there and of no component
+// outside section 3, and that no license file of any other component is
+// copyleft or copyleft-adjacent, but the ones under testdata/ they name. A new
+// import, in the driver or in a package of this module a program can import,
+// can move one of them, a version bump can drop one or bring a new license,
+// and a license file of this repository can change; the sentences then have to
+// change with it.
 //
 // It checks those statements and no other. It has to run when every component
-// of sections 1 to 4 is collected. A license text spdxOf does not recognize
-// stops it too, because what that license is, the generator cannot tell.
+// of sections 1 to 4 and every skipped file is collected.
 func checkProse() {
 	if s := staleProse(); s != "" {
 		log.Fatal(s)
 	}
+
+	if s := copyleftProse(); s != "" {
+		log.Fatal(s)
+	}
 }
 
+// staleProse checks where the modules and the license the sentences name are.
 func staleProse() string {
 	const fix = "correct sectionIntro in main.go and generateSBOMmd in sbom.go"
 	for sec := range sections {
@@ -1105,45 +1164,165 @@ func staleProse() string {
 		case i < 0:
 			return fmt.Sprintf("%s is no longer in %q, and the intro of section 3 and SBOM.md name it there: %s, and take it out of notCompiled", m, sectionTitle[secGraph], fix)
 		case m == mplModule && !strings.Contains(sections[secGraph][i].licenses(), "MPL-2.0"):
-			return fmt.Sprintf("%s (%s) is no longer under MPL-2.0, and SBOM.md names it as the component that is: %s", m, sections[secGraph][i].licenses(), fix)
+			return fmt.Sprintf("%s (%s) is no longer under MPL-2.0, and the intro of section 3 and SBOM.md name it as the component that is: %s, change mplModule and notCompiled in main.go, and this check in staleProse", m, sections[secGraph][i].licenses(), fix)
 		}
 	}
+	return ""
+}
 
-	// No license text of any component, section 3 included, is copyleft but
-	// MPL-2.0.
-	const only = "and the intro of section 3 and SBOM.md say MPL-2.0 is the only copyleft-adjacent license of any component"
-	check := func(c *component, label, text string) string {
-		ref := strings.TrimSpace(text)
-		switch {
-		case label == "MPL-2.0" || slices.Contains(notCopyleft, label):
-			return ""
-		case label == "attribution reference" && checkedReferences[ref] != "":
-			return ""
-		case label == "attribution reference":
-			return fmt.Sprintf("%s points at %s for a license nobody has read, %s: read what it points at and add it to checkedReferences, or if it is copyleft, %s", c.name, ref, only, fix)
-		}
-		return fmt.Sprintf("%s has a license text labeled %q, %s: read the text; if it is not copyleft, teach spdxOf its name and add that to notCopyleft, and if it is, %s", c.name, label, only, fix)
-	}
+// A licText is a text copyleftProse checks.
+type licText struct {
+	where    string   // the component or module and the file, for the messages
+	owner    string   // the component, or the module of a notice or skipped file
+	body     string   // as the generator reads it
+	labels   []string // the labels the documents show for it
+	testdata bool     // a skipped file under testdata/
+}
+
+// licTexts returns every text the generator reads: the license files of the
+// components of sections 1 to 4, the notice files of their modules, whole,
+// and the skipped files. It also returns the components that have no license
+// file, apart from those that come from a notice file.
+func licTexts() (texts []*licText, none []*component) {
 	var all []*component
 	for _, v := range sections {
 		all = append(all, v...)
 	}
 	for _, c := range append(all, repoComps...) {
-		if c.inh != nil {
-			if s := check(c, c.inh.spdx, c.inh.body); s != "" {
-				return s
-			}
-
-			continue
+		if c.inh == nil && len(c.files) == 0 {
+			none = append(none, c)
 		}
 
 		for _, f := range c.files {
-			if s := check(c, f.grp.spdx, f.text); s != "" {
-				return s
+			t := &licText{where: c.name, owner: c.name, body: f.text}
+			if f.label != "" {
+				t.where += " `" + f.label + "`"
+			}
+			// An attribution reference is a pointer, not a license: what it
+			// points at is recorded in reviewed.
+			if f.grp.spdx != "attribution reference" {
+				t.labels = []string{f.grp.spdx}
+			}
+			texts = append(texts, t)
+		}
+	}
+	// A notice file is read whole, so what is not under a "## " heading of
+	// it is read too.
+	for _, inh := range inherits {
+		t := &licText{where: inh.owner + " `" + inh.label + "`", owner: inh.owner, body: inh.body}
+		for _, e := range inh.entries {
+			t.labels = append(t.labels, e.spdx)
+		}
+		texts = append(texts, t)
+	}
+	for _, f := range skipped {
+		texts = append(texts, &licText{where: f.owner + " `" + f.path + "`", owner: f.owner, body: f.text, testdata: f.testdata})
+	}
+	return texts, none
+}
+
+// copyleftProse checks the sentences on copyleft licenses of the intro of
+// section 3 and of SBOM.md: no license file of any component but mplModule is
+// copyleft or copyleft-adjacent, but the ones under testdata/ they name. A
+// label cannot tell: spdxOf names the first license it recognizes, not every
+// license of a text. So every text the generator reads, and every license or
+// notice file of a module that it skips, has to be in reviewed, with the
+// licenses a person found in it, and those have to be in notCopyleft.
+func copyleftProse() string {
+	const fix = "change the sentences on copyleft licenses, in sectionIntro in main.go and generateSBOMmd in sbom.go, and this check, copyleftProse in main.go"
+	texts, none := licTexts()
+	if len(none) != 0 {
+		return fmt.Sprintf("%s has no license file, so the documents say \"none found\" for it and cannot say it is not copyleft: find its license, then %s", none[0].name, fix)
+	}
+
+	// Every text nobody has read, at once.
+	var missing []string
+	where := map[string][]string{}
+	for _, t := range texts {
+		sum := digest(t.body)
+		if _, ok := reviewed[sum]; ok {
+			continue
+		}
+
+		if where[sum] == nil {
+			missing = append(missing, sum)
+		}
+		if !contains(where[sum], t.where) {
+			where[sum] = append(where[sum], t.where)
+		}
+	}
+	if len(missing) != 0 {
+		var b strings.Builder
+		n := fmt.Sprintf("%d license texts are", len(missing))
+		if len(missing) == 1 {
+			n = "1 license text is"
+		}
+		fmt.Fprintf(&b, "%s not in reviewed, in reviewed.go. Read each, and add its line with the licenses the text holds, named as notCopyleft names them:\n", n)
+		for _, sum := range missing {
+			fmt.Fprintf(&b, "\t%q: {}, // %s\n", sum, strings.Join(where[sum], ", "))
+		}
+		fmt.Fprintf(&b, "A file under testdata/ may hold any license, and the sentences name a copyleft one. If another text holds a copyleft or copyleft-adjacent license, but MPL-2.0 in a file of %s, %s.", mplModule, fix)
+		return b.String()
+	}
+
+	for _, t := range texts {
+		got := reviewed[digest(t.body)]
+		if len(got) == 0 {
+			return fmt.Sprintf("%s: its line in reviewed.go names no license: read the text, and name the licenses it holds", t.where)
+		}
+
+		for _, l := range got {
+			switch {
+			case t.testdata || slices.Contains(notCopyleft, l):
+				// The sentences allow it.
+			case l == "MPL-2.0" && t.owner != mplModule:
+				return fmt.Sprintf("%s holds MPL-2.0, as reviewed.go records, and the intro of section 3 and SBOM.md say %s is the only component under it: %s, and mplModule", t.where, mplModule, fix)
+			case l != "MPL-2.0":
+				return fmt.Sprintf("%s holds %s, as reviewed.go records, and the intro of section 3 and SBOM.md say no license file of any component but %s is copyleft or copyleft-adjacent outside testdata/: if %s is neither, add it to notCopyleft in main.go; if it is, %s", t.where, l, mplModule, l, fix)
+			}
+		}
+		for _, l := range t.labels {
+			if !slices.Contains(got, l) {
+				return fmt.Sprintf("%s is labeled %q in the documents, but reviewed.go records %s for its text: teach spdxOf in main.go to name it, or correct the line in reviewed.go", t.where, l, strings.Join(got, ", "))
 			}
 		}
 	}
 	return ""
+}
+
+// otherLicenses is the sentence of the intro of section 3 and of SBOM.md on
+// the licenses of every component but mplModule: no license file of theirs is
+// copyleft or copyleft-adjacent, but the ones under testdata/ it names.
+// copyleftProse holds it to the texts.
+func otherLicenses() string {
+	const s = "No license file of any other component is copyleft or copyleft-adjacent"
+	var there []string
+	for _, f := range skipped {
+		if !f.testdata {
+			continue
+		}
+
+		var l []string
+		for _, v := range reviewed[digest(f.text)] {
+			if !slices.Contains(notCopyleft, v) {
+				l = append(l, v)
+			}
+		}
+		if len(l) != 0 {
+			there = append(there, fmt.Sprintf("`%s` has %s, in `%s`", f.owner, enumerate(l), f.path))
+		}
+	}
+	if len(there) == 0 {
+		return s + ", under `testdata/` or elsewhere."
+	}
+
+	return s + ", except under `testdata/`, which no build compiles and `go mod vendor` does not copy: there " + enumerate(there) + "."
+}
+
+// digest is the key of a text in reviewed: its SHA-256, in hex.
+func digest(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 func viaOf(path string, req map[string][]string) string {
@@ -1391,7 +1570,7 @@ func generate() string {
 		p("")
 		p("## %s", sectionTitle[i])
 		p("")
-		p("%s", wrap(sectionIntro[i]))
+		p("%s", wrap(strings.Replace(sectionIntro[i], otherLicensesMark, otherLicenses(), 1)))
 		p("")
 		p("| Component | Version | License | Reached via | Text |")
 		p("| --- | --- | --- | --- | --- |")
@@ -1593,7 +1772,8 @@ func main() {
 	}
 	if *oCheck {
 		if stale {
-			log.Fatal("run `make sbom`")
+			log.Print("run `make sbom`")
+			os.Exit(exitStale)
 		}
 
 		fmt.Println("license and SBOM documents are up to date")

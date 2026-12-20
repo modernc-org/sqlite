@@ -44,12 +44,15 @@ This is the field worth reading first, and the one a module list cannot fill in:
 | 15 | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |
 | 1 | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |
 
-The distinction is not academic. The only copyleft-adjacent license of any component,
-MPL-2.0, sits in the third group: `github.com/hashicorp/golang-lru/v2`, reached through
-`modernc.org/libc`'s `go.mod` and in no import closure. A scanner that reads the module
-graph will flag it; these documents say plainly that nothing of it is compiled in.
-Copyleft licenses also appear in notices in comments of the Go sources, which section 5
-of LICENSE-3RD-PARTY.md lists.
+The distinction is not academic. MPL-2.0, a copyleft-adjacent license, sits in the third
+group: `github.com/hashicorp/golang-lru/v2`, reached through `modernc.org/libc`'s
+`go.mod` and in no import closure. A scanner that reads the module graph will flag it;
+these documents say plainly that nothing of it is compiled in. No license file of any
+other component is copyleft or copyleft-adjacent, except under `testdata/`, which no
+build compiles and `go mod vendor` does not copy: there `modernc.org/libc` has GPL-2.0,
+in `testdata/nsz.repo.hu/libc-test/src/math/crlibm/COPYING`. Copyleft licenses also
+appear in notices in comments of the Go sources, which section 5 of LICENSE-3RD-PARTY.md
+lists.
 
 ## Inventory
 
