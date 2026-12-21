@@ -80,6 +80,8 @@ var (
 
 	licNameRE    = regexp.MustCompile(`(?i)^(licen[cs]e|copying)`)
 	noticeNameRE = regexp.MustCompile(`(?i)^(licen[cs]e-3rd-party|notice|third[-_ ]?party)`)
+	anyLicNameRE = regexp.MustCompile(`(?i)(licen[cs]e|copying|copyright|notice|third[-_ ]?party)`)
+	licDirRE     = regexp.MustCompile(`(?i)^licen[cs]es$`)
 	headingRE    = regexp.MustCompile(`^#{1,6}\s`)
 	skipDirs     = map[string]bool{".git": true, "testdata": true, "vendor": true, "node_modules": true, "internal": false}
 )
@@ -231,11 +233,12 @@ type repoItem struct {
 	file     *licFile
 }
 
-// A skippedFile is a license or notice file of a module that scan does not
-// read: one under testdata/, vendor/ or node_modules/, or deeper than
-// maxDepth. The documents do not list it, but copyleftProse checks it like
-// every text they do, and otherLicenses names it if it is copyleft and under
-// testdata/.
+// A skippedFile is a license or notice file of a module, as licenseLike sees
+// it, that scan does not read: one under testdata/, vendor/ or node_modules/,
+// deeper than maxDepth, or named in a way scan does not look for, such as
+// GO-LICENSE, COPYRIGHT or LICENSES/GPL-3.0-or-later.txt. The documents do not
+// list it, but copyleftProse checks it like every text they do, and
+// otherLicenses names it if it is copyleft and under testdata/.
 type skippedFile struct {
 	owner    string // module path
 	path     string // relative to the module root, slash-separated
@@ -935,8 +938,9 @@ func scan(dir string) (lic []string, not []string) {
 	return lic, not
 }
 
-// unscanned returns the license and notice files of a module directory that
-// scan does not read, given the lists of those it does.
+// unscanned returns the files of a module directory that licenseLike takes for
+// license or notice texts and that scan does not read, given the lists of those
+// it does.
 func unscanned(dir string, read ...[]string) (r []string) {
 	seen := map[string]bool{}
 	for _, v := range read {
@@ -956,13 +960,34 @@ func unscanned(dir string, read ...[]string) (r []string) {
 		}
 
 		rel, _ := filepath.Rel(base, path)
-		if (noticeNameRE.MatchString(d.Name()) || licNameRE.MatchString(d.Name())) && !seen[rel] {
+		if licenseLike(filepath.ToSlash(rel)) && !seen[rel] {
 			r = append(r, rel)
 		}
 		return nil
 	})
 	sort.Strings(r)
 	return r
+}
+
+// licenseLike reports whether a file of a module, by its slash-separated path
+// relative to the module root, may hold a license or notice text: every name
+// scan reads where it looks, any other name with license, licence, copying,
+// copyright, notice or third party in it, and every file of a directory named
+// LICENSES, where the REUSE layout keeps the texts. Go source is left out of
+// the wider match: golang.org/x/tools has copyright/copyright.go, which is
+// code, not a license text.
+func licenseLike(rel string) bool {
+	dirs := strings.Split(rel, "/")
+	name := dirs[len(dirs)-1]
+	switch {
+	case licNameRE.MatchString(name), noticeNameRE.MatchString(name):
+		return true
+	case strings.HasSuffix(name, ".go"):
+		return false
+	case anyLicNameRE.MatchString(name):
+		return true
+	}
+	return slices.ContainsFunc(dirs[:len(dirs)-1], licDirRE.MatchString)
 }
 
 func mustRead(path string) string {
@@ -1723,6 +1748,47 @@ func wrap(s string) string {
 	return strings.Join(out, "\n")
 }
 
+// An output is a document and the file it goes to, relative to -C unless
+// absolute.
+type output struct{ name, content string }
+
+// writeOrCheck writes the documents into dir, or with check compares them with
+// the files there, and returns the exit status: 0, or exitStale when check
+// finds a file that differs or cannot be read. The generated-docs job of
+// .gitlab-ci.yml tells exitStale from every other failure, which exits with
+// status 1 through log.Fatal, as a failure to write does here.
+func writeOrCheck(dir string, outs []output, check bool) int {
+	stale := false
+	for _, o := range outs {
+		path := o.name
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		if check {
+			old, err := os.ReadFile(path)
+			switch {
+			case err != nil:
+				log.Printf("%v", err)
+				stale = true
+			case string(old) != o.content:
+				log.Printf("%s is stale", o.name)
+				stale = true
+			}
+			continue
+		}
+
+		if err := os.WriteFile(path, []byte(o.content), 0o644); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if stale {
+		log.Print("run `make sbom`")
+		return exitStale
+	}
+
+	return 0
+}
+
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix("licensegen: ")
@@ -1740,42 +1806,18 @@ func main() {
 	collect()
 	// generate() assigns the appendix identifiers the SBOM's LicenseRef names
 	// are built from, so it runs first.
-	outs := []struct{ name, content string }{
+	outs := []output{
 		{*oOut, generate()},
 		{*oMD, generateSBOMmd()},
 		{*oCDX, generateCDX()},
 		{*oSPDX, generateSPDX()},
 		{*oNotes, generateNotices()},
 	}
-	stale := false
-	for _, o := range outs {
-		path := o.name
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(root, path)
-		}
-		if *oCheck {
-			old, err := os.ReadFile(path)
-			switch {
-			case err != nil:
-				log.Printf("%v", err)
-				stale = true
-			case string(old) != o.content:
-				log.Printf("%s is stale", o.name)
-				stale = true
-			}
-			continue
-		}
-
-		if err := os.WriteFile(path, []byte(o.content), 0o644); err != nil {
-			log.Fatal(err)
-		}
+	if status := writeOrCheck(root, outs, *oCheck); status != 0 {
+		os.Exit(status)
 	}
-	if *oCheck {
-		if stale {
-			log.Print("run `make sbom`")
-			os.Exit(exitStale)
-		}
 
+	if *oCheck {
 		fmt.Println("license and SBOM documents are up to date")
 		return
 	}

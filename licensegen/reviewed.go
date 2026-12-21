@@ -7,20 +7,22 @@
 
 package main
 
-// reviewed holds every license text the generator reads, and every license or
-// notice file of a module that scan skips, that a person has read, keyed by
-// digest of the text as mustRead returns it, with the licenses that person
-// found in it, named as notCopyleft names them. copyleftProse refuses a text
-// that is not here, so a new or changed text stops the generator until someone
-// reads it and adds its line; the change that adds the line is where the
-// reading is reviewed. A text a person cannot vouch for does not get a line.
+// reviewed holds every license text the generator reads, and every file of a
+// module that licenseLike takes for one and scan skips, that a person has
+// read, keyed by digest of the text as mustRead returns it, with the licenses
+// that person found in it, named as notCopyleft names them. copyleftProse
+// refuses a text that is not here, so a new or changed text stops the
+// generator until someone reads it and adds its line; the change that adds the
+// line is where the reading is reviewed. A text a person cannot vouch for does
+// not get a line.
 //
 // The comment of a line says where the text was found when the line was
-// added. The lines below were added on 2026-12-20, each text compared word by
-// word with another copy of its license: the BSD texts with that of
-// golang.org/x/mod, the MIT texts with that of github.com/dustin/go-humanize,
-// Apache-2.0 with google.golang.org/grpc's, which it is byte for byte, and
-// MPL-2.0 with github.com/hashicorp/go-multierror's.
+// added. The lines below were added on 2026-12-20, but where the comment gives
+// another date, each text compared word by word with another copy of its
+// license: the BSD texts with that of golang.org/x/mod, the MIT texts with that
+// of github.com/dustin/go-humanize, Apache-2.0 with google.golang.org/grpc's,
+// which it is byte for byte, and MPL-2.0 with
+// github.com/hashicorp/go-multierror's.
 var reviewed = map[string][]string{
 	// github.com/chzyer/readline LICENSE
 	"72dcc1b459af137bb4b3d919b51bdea63e7c55bbe99ac565abfcf675d8de8d9b": {"MIT"},
@@ -75,13 +77,19 @@ var reviewed = map[string][]string{
 	// modernc.org/libc testdata/nsz.repo.hu/libc-test/src/math/crlibm/COPYING,
 	// for the crlibm test vectors next to it.
 	"f81b37841976c7e7b6b2ad25bfd437f358e9f9f2ef2c2e7611db2f18a8aa3677": {"GPL-2.0"},
+	// modernc.org/libc testdata/nsz.repo.hu/libc-test/COPYRIGHT, added on
+	// 2026-12-21. Its grant is the MIT text. It also says the math tests use
+	// numbers under BSD and GPL licenses, and points to src/math/ucb and
+	// src/math/crlibm: the GPL is crlibm's, whose COPYING has the line above.
+	"a65632747f840b90a0e58ea1db8357a0afaedb8af6adf5a05033eef189cf0aa9": {"MIT"},
 	// modernc.org/mathutil LICENSE
 	"cb501d1d52603ec4eca54379a73ffe097a3de1b8c2cfdef7bd5f0a90f143c8c8": {"BSD-3-Clause"},
 	// modernc.org/mathutil mersenne/LICENSE
 	"f419c39af3507dd854686e72346456077f3f6df0a622b53471060c960007a102": {"BSD-3-Clause"},
 	// modernc.org/memory LICENSE
 	"548392101458709aa48b0f2eec64c26110c55a4052c5137eb226ff8449f3eef4": {"BSD-3-Clause"},
-	// modernc.org/memory LICENSE-GO and modernc.org/token LICENSE
+	// modernc.org/memory LICENSE-GO and modernc.org/token LICENSE; on
+	// 2026-12-21 also modernc.org/gc/v3 GO-LICENSE, the same text
 	"4214d8afcc3620b7fb7aa9c7695e8f659a90011a830caf0e0c72a385d7d3b2a5": {"BSD-3-Clause"},
 	// modernc.org/memory LICENSE-LOGO, a link to the Wikimedia Commons page
 	// of the logo, read 2026-12-20. The original file, by The Chromium

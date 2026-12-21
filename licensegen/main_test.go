@@ -8,7 +8,15 @@
 package main
 
 import (
+	"bytes"
+	"log"
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -350,6 +358,14 @@ func TestCopyleftProse(t *testing.T) {
 		digest("all"):        notCopyleft,
 		digest("MPL-1.1"):    {"MPL-1.1"},
 		digest("blank line"): {},
+
+		// Lines of several licenses, a copyleft one in each place.
+		digest("GPL-2.0 first"):   {"GPL-2.0", "MIT", "BSD-3-Clause"},
+		digest("GPL-2.0 between"): {"MIT", "GPL-2.0", "BSD-3-Clause"},
+		digest("GPL-2.0 last"):    {"MIT", "BSD-3-Clause", "GPL-2.0"},
+		digest("MPL-2.0 last"):    {"MIT", "MPL-2.0"},
+		digest("three"):           {"MIT", "BSD-3-Clause", "public domain"},
+		digest("vectors"):         {"MIT", "GPL-2.0", "LGPL-2.1"},
 	}
 	file := func(label, spdx, text string) *licFile {
 		return &licFile{label: label, text: text, grp: &licGroup{spdx: spdx}}
@@ -479,6 +495,190 @@ func TestCopyleftProse(t *testing.T) {
 	reset(&component{name: "example.com/all", files: []*licFile{file("LICENSE", "MIT", "all")}})
 	if g := copyleftProse(); g != "" {
 		t.Errorf("licenses that are not copyleft: %q, want nothing", g)
+	}
+
+	// Every license a line records counts, wherever it stands: a copyleft
+	// one first, between others or last stops the generator, and so does
+	// MPL-2.0 after another license outside mplModule.
+	for _, text := range []string{"GPL-2.0 first", "GPL-2.0 between", "GPL-2.0 last"} {
+		reset(&component{name: "example.com/many", files: []*licFile{file("LICENSE", "MIT", text)}})
+		want(text, "example.com/many `LICENSE` holds GPL-2.0")
+	}
+	reset(&component{name: "example.com/many", files: []*licFile{file("LICENSE", "MIT", "MPL-2.0 last")}})
+	want("MPL-2.0 last", "example.com/many `LICENSE` holds MPL-2.0")
+
+	// So does every label of a notice file: labels that are all among the
+	// licenses recorded pass, in any order, and a label that is not stops the
+	// generator first, between others or last.
+	notice := func(labels ...string) {
+		reset()
+		n := &inherited{owner: "example.com/up", label: "NOTICE", body: "three"}
+		for _, l := range labels {
+			n.entries = append(n.entries, &inheritEntry{spdx: l})
+		}
+		inherits = []*inherited{n}
+	}
+	notice("public domain", "BSD-3-Clause", "MIT")
+	if g := copyleftProse(); g != "" {
+		t.Errorf("every label among the licenses recorded: %q, want nothing", g)
+	}
+	for _, labels := range [][]string{
+		{"Apache-2.0", "MIT", "BSD-3-Clause"},
+		{"MIT", "Apache-2.0", "public domain"},
+		{"MIT", "BSD-3-Clause", "Apache-2.0"},
+	} {
+		notice(labels...)
+		want(strings.Join(labels, ", "), "example.com/up `NOTICE` is labeled \"Apache-2.0\"")
+	}
+
+	// Under testdata/ the sentence names every copyleft license of a line,
+	// and no other.
+	reset()
+	skipped = []*skippedFile{{owner: "example.com/plain", path: "testdata/vectors/COPYING", text: "vectors", testdata: true}}
+	if g := copyleftProse(); g != "" {
+		t.Errorf("several licenses under testdata/: %q, want nothing", g)
+	}
+	if g, w := otherLicenses(), "No license file of any other component is copyleft or copyleft-adjacent, except under `testdata/`, "+
+		"which no build compiles and `go mod vendor` does not copy: there `example.com/plain` has GPL-2.0 and LGPL-2.1, in `testdata/vectors/COPYING`."; g != w {
+		t.Errorf("the sentence on several licenses under testdata/:\ngot  %q\nwant %q", g, w)
+	}
+}
+
+// TestUnscanned builds a module directory holding license and notice texts
+// where scan reads them, where it does not and under names it does not look
+// for, and files that are no such texts, among them a Go file named for
+// copyrights, as golang.org/x/tools has one.
+func TestUnscanned(t *testing.T) {
+	dir := t.TempDir()
+	read := []string{"LICENSE", "COPYING.LIB", "NOTICE", "a/b/c/LICENSE.md"}
+	want := []string{
+		"COPYRIGHT",
+		"GO-LICENSE",
+		"LICENSES/GPL-3.0-or-later.txt",
+		"a/b/c/d/NOTICE",
+		"debian/copyright",
+		"licenses/x/MIT.txt",
+		"testdata/x/COPYING",
+		"vendor/example.com/m/LICENSE",
+	}
+	other := []string{"AUTHORS", "PATENTS", "README.md", "copyright/copyright.go", "copyright/copyright_test.go", ".git/COPYING"}
+	for _, v := range append(append(append([]string(nil), read...), want...), other...) {
+		path := filepath.Join(dir, filepath.FromSlash(v))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(path, []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	lic, not := scan(dir)
+	var got []string
+	for _, v := range append(lic, not...) {
+		got = append(got, filepath.ToSlash(v))
+	}
+	sort.Strings(got)
+	if w := slices.Sorted(slices.Values(read)); !reflect.DeepEqual(got, w) {
+		t.Fatalf("scan reads %q, want %q", got, w)
+	}
+
+	got = nil
+	for _, v := range unscanned(dir, lic, not) {
+		got = append(got, filepath.ToSlash(v))
+	}
+	sort.Strings(got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("unscanned:\ngot  %q\nwant %q", got, want)
+	}
+}
+
+// TestWriteOrCheck checks the exit status -check gives, which the
+// generated-docs job of .gitlab-ci.yml branches on: 0 when every document is
+// as generated, exitStale when one differs or is missing, and that writing
+// makes them all as generated.
+func TestWriteOrCheck(t *testing.T) {
+	var msg bytes.Buffer
+	log.SetOutput(&msg)
+	defer log.SetOutput(os.Stderr)
+
+	dir := t.TempDir()
+	outs := []output{{"a.md", "a\n"}, {"b.json", "{}\n"}}
+	same := func() {
+		t.Helper()
+		for _, o := range outs {
+			b, err := os.ReadFile(filepath.Join(dir, o.name))
+			if err != nil || string(b) != o.content {
+				t.Fatalf("%s: %q, %v, want %q", o.name, b, err, o.content)
+			}
+		}
+	}
+	check := func(what string, want int, msgs ...string) {
+		t.Helper()
+		msg.Reset()
+		if g := writeOrCheck(dir, outs, true); g != want {
+			t.Errorf("%s: status %d, want %d", what, g, want)
+		}
+		for _, s := range msgs {
+			if !strings.Contains(msg.String(), s) {
+				t.Errorf("%s: %q, want %q in it", what, msg.String(), s)
+			}
+		}
+	}
+
+	check("nothing written yet", exitStale, "a.md", "b.json", "run `make sbom`")
+	if g := writeOrCheck(dir, outs, false); g != 0 {
+		t.Fatalf("writing: status %d, want 0", g)
+	}
+	same()
+	check("as written", 0)
+	if msg.Len() != 0 {
+		t.Errorf("as written: %q, want no message", msg.String())
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "b.json"), []byte("{}\nx"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check("a stale document", exitStale, "b.json is stale", "run `make sbom`")
+
+	if err := os.Remove(filepath.Join(dir, "a.md")); err != nil {
+		t.Fatal(err)
+	}
+	check("a missing document", exitStale, "a.md", "run `make sbom`")
+	if _, err := os.Stat(filepath.Join(dir, "a.md")); err == nil {
+		t.Error("-check wrote a.md")
+	}
+
+	if g := writeOrCheck(dir, outs, false); g != 0 {
+		t.Fatalf("writing again: status %d, want 0", g)
+	}
+	same()
+}
+
+// TestCIStatus checks that the generated-docs job of .gitlab-ci.yml takes
+// exitStale for a stale document and tells it from the status 1 of log.Fatal,
+// which every other failure of -check exits with.
+func TestCIStatus(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", ".gitlab-ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if exitStale == 0 || exitStale == 1 {
+		t.Fatalf("exitStale is %d, which is success or log.Fatal's status", exitStale)
+	}
+
+	s := string(b)
+	for _, re := range []string{
+		`\./licgen -check \|\| status=\$\?\n`,
+		`case \$status in\n`,
+		`\n\s*0\)\n\s*;;\n`,
+		`\n\s*` + strconv.Itoa(exitStale) + `\)\n(?:[^;]|;[^;])*The generated documents are stale(?:[^;]|;[^;])*exit 1\n\s*;;\n`,
+		`\n\s*\*\)\n(?:[^;]|;[^;])*licgen stopped before comparing the documents(?:[^;]|;[^;])*exit 1\n\s*;;\n`,
+	} {
+		if !regexp.MustCompile(re).MatchString(s) {
+			t.Errorf(".gitlab-ci.yml: no match for %s", re)
+		}
 	}
 }
 
