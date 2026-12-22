@@ -14,7 +14,8 @@ package main
 // refuses a text that is not here, so a new or changed text stops the
 // generator until someone reads it and adds its line; the change that adds the
 // line is where the reading is reviewed. A text a person cannot vouch for does
-// not get a line.
+// not get a line. A file scan skips that holds no license, such as source code
+// named for its copyright, gets {noLicense}.
 //
 // The comment of a line says where the text was found when the line was
 // added. The lines below were added on 2026-12-20, but where the comment gives

@@ -366,6 +366,10 @@ func TestCopyleftProse(t *testing.T) {
 		digest("MPL-2.0 last"):    {"MIT", "MPL-2.0"},
 		digest("three"):           {"MIT", "BSD-3-Clause", "public domain"},
 		digest("vectors"):         {"MIT", "GPL-2.0", "LGPL-2.1"},
+
+		// A file that holds no license, and a line that says both.
+		digest("readme"):             {noLicense},
+		digest("no license and MIT"): {noLicense, "MIT"},
 	}
 	file := func(label, spdx, text string) *licFile {
 		return &licFile{label: label, text: text, grp: &licGroup{spdx: spdx}}
@@ -405,6 +409,7 @@ func TestCopyleftProse(t *testing.T) {
 		"\t\""+digest("unread")+"\": {}, // test suite\n",
 		"\t\""+digest("no heading at all")+"\": {}, // example.com/up `NOTICE`\n",
 		"\t\""+digest("test vectors")+"\": {}, // example.com/plain `testdata/x/COPYING`\n",
+		"or {\"no license\"} for a file the documents do not list that holds none",
 		"copyleftProse in main.go")
 
 	// A component without a license file.
@@ -542,6 +547,64 @@ func TestCopyleftProse(t *testing.T) {
 		"which no build compiles and `go mod vendor` does not copy: there `example.com/plain` has GPL-2.0 and LGPL-2.1, in `testdata/vectors/COPYING`."; g != w {
 		t.Errorf("the sentence on several licenses under testdata/:\ngot  %q\nwant %q", g, w)
 	}
+
+	// MPL-2.0 in a file of mplModule that scan skips outside testdata/
+	// passes, and the sentence, which names files under testdata/ only,
+	// leaves it out.
+	const none = "No license file of any other component is copyleft or copyleft-adjacent, under `testdata/` or elsewhere."
+	reset()
+	skipped = []*skippedFile{{owner: mplModule, path: "a/b/c/d/LICENSE", text: mpl}}
+	if g := copyleftProse(); g != "" {
+		t.Errorf("MPL-2.0 in a skipped file of %s: %q, want nothing", mplModule, g)
+	}
+	if g := otherLicenses(); g != none {
+		t.Errorf("the sentence with MPL-2.0 skipped outside testdata/:\ngot  %q\nwant %q", g, none)
+	}
+
+	// A file scan skips may hold no license, recorded as noLicense alone, and
+	// the sentence leaves it out, under testdata/ too. A text the documents
+	// list has to hold one.
+	reset()
+	skipped = []*skippedFile{
+		{owner: "example.com/plain", path: "LICENSES/README.md", text: "readme"},
+		{owner: "example.com/plain", path: "testdata/copyright.c", text: "readme", testdata: true},
+	}
+	if g := copyleftProse(); g != "" {
+		t.Errorf("skipped files that hold no license: %q, want nothing", g)
+	}
+	if g := otherLicenses(); g != none {
+		t.Errorf("the sentence with a file that holds no license under testdata/:\ngot  %q\nwant %q", g, none)
+	}
+
+	reset(&component{name: "example.com/readme", files: []*licFile{file("LICENSE", "MIT", "readme")}})
+	want("no license in a license file", "example.com/readme `LICENSE`: reviewed.go records \"no license\"", "the documents list it as a license text")
+
+	reset()
+	inherits = []*inherited{{owner: "example.com/up", label: "NOTICE", body: "readme"}}
+	want("no license in a notice file", "example.com/up `NOTICE`: reviewed.go records \"no license\"")
+
+	reset()
+	skipped = []*skippedFile{{owner: "example.com/plain", path: "COPYRIGHT", text: "no license and MIT"}}
+	want("no license and a license", "example.com/plain `COPYRIGHT`: its line in reviewed.go records \"no license\" together with licenses")
+
+	reset()
+	skipped = []*skippedFile{{owner: "example.com/plain", path: "COPYRIGHT", text: "blank line"}}
+	want("a skipped file with a blank line", "example.com/plain `COPYRIGHT`: its line in reviewed.go names no license", "or record \"no license\"")
+
+	// A component with no license file scan reads, which keeps texts
+	// licenseLike finds: the message names them, but those under testdata/
+	// and those of other modules, and says to teach scan.
+	reset(&component{name: "example.com/bare"})
+	skipped = []*skippedFile{
+		{owner: "example.com/bare", path: "COPYRIGHT", text: mit},
+		{owner: "example.com/bare", path: "LICENSES/MIT.txt", text: mit},
+		{owner: "example.com/bare", path: "testdata/COPYING", text: gpl, testdata: true},
+		{owner: "example.com/plain", path: "GO-LICENSE", text: bsd},
+	}
+	want("no license file scan reads", "example.com/bare has no license file scan reads", "it keeps `COPYRIGHT` and `LICENSES/MIT.txt`, which licenseLike", "teach scan in main.go")
+	if g := copyleftProse(); strings.Contains(g, "testdata/COPYING") || strings.Contains(g, "GO-LICENSE") {
+		t.Errorf("no license file scan reads: %q names a file under testdata/ or of another module", g)
+	}
 }
 
 // TestUnscanned builds a module directory holding license and notice texts
@@ -549,7 +612,6 @@ func TestCopyleftProse(t *testing.T) {
 // for, and files that are no such texts, among them a Go file named for
 // copyrights, as golang.org/x/tools has one.
 func TestUnscanned(t *testing.T) {
-	dir := t.TempDir()
 	read := []string{"LICENSE", "COPYING.LIB", "NOTICE", "a/b/c/LICENSE.md"}
 	want := []string{
 		"COPYRIGHT",
@@ -557,12 +619,31 @@ func TestUnscanned(t *testing.T) {
 		"LICENSES/GPL-3.0-or-later.txt",
 		"a/b/c/d/NOTICE",
 		"debian/copyright",
-		"licenses/x/MIT.txt",
+		"sub/licenses/MIT.txt",
 		"testdata/x/COPYING",
 		"vendor/example.com/m/LICENSE",
 	}
-	other := []string{"AUTHORS", "PATENTS", "README.md", "copyright/copyright.go", "copyright/copyright_test.go", ".git/COPYING"}
-	for _, v := range append(append(append([]string(nil), read...), want...), other...) {
+	other := []string{"AUTHORS", "PATENTS", "README.md", "tools/copyright/copyright.go", "tools/copyright/copyright_test.go", ".git/COPYING"}
+	all := append(append(append([]string(nil), read...), want...), other...)
+
+	// The file systems of macOS and Windows ignore case, so no two files or
+	// directories of the fixture may differ in case only, such as a file
+	// COPYRIGHT and a directory copyright.
+	seen := map[string]string{}
+	for _, v := range all {
+		parts := strings.Split(v, "/")
+		for i := range parts {
+			p := strings.Join(parts[:i+1], "/")
+			if q, ok := seen[strings.ToLower(p)]; ok && q != p {
+				t.Fatalf("the fixture has %q and %q, which differ in case only", q, p)
+			}
+
+			seen[strings.ToLower(p)] = p
+		}
+	}
+
+	dir := t.TempDir()
+	for _, v := range all {
 		path := filepath.Join(dir, filepath.FromSlash(v))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -668,7 +749,18 @@ func TestCIStatus(t *testing.T) {
 		t.Fatalf("exitStale is %d, which is success or log.Fatal's status", exitStale)
 	}
 
-	s := string(b)
+	// Git may check the file out with CRLF line ends, as on Windows with
+	// core.autocrlf, and YAML reads them as LF.
+	lf := strings.ReplaceAll(string(b), "\r\n", "\n")
+	ciStatus(t, "LF", lf)
+	ciStatus(t, "CRLF", strings.ReplaceAll(lf, "\n", "\r\n"))
+}
+
+// ciStatus checks the generated-docs job in the text of .gitlab-ci.yml, with
+// the line ends what says.
+func ciStatus(t *testing.T, what, s string) {
+	t.Helper()
+	s = strings.ReplaceAll(s, "\r\n", "\n")
 	for _, re := range []string{
 		`\./licgen -check \|\| status=\$\?\n`,
 		`case \$status in\n`,
@@ -677,7 +769,7 @@ func TestCIStatus(t *testing.T) {
 		`\n\s*\*\)\n(?:[^;]|;[^;])*licgen stopped before comparing the documents(?:[^;]|;[^;])*exit 1\n\s*;;\n`,
 	} {
 		if !regexp.MustCompile(re).MatchString(s) {
-			t.Errorf(".gitlab-ci.yml: no match for %s", re)
+			t.Errorf(".gitlab-ci.yml, %s: no match for %s", what, re)
 		}
 	}
 }

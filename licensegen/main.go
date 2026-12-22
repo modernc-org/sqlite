@@ -1134,6 +1134,12 @@ var notCompiled = []string{
 // mplModule only, and any license for a file under testdata/.
 var notCopyleft = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-2.5", "MIT", "public domain"}
 
+// noLicense is what reviewed records, alone, for a file scan skips that
+// licenseLike takes for a license text but that holds none, such as C source
+// named for its copyright under testdata/ or a README in LICENSES/. A file the
+// documents list as a license text has to hold a license.
+const noLicense = "no license"
+
 // checkProse refuses to go on when a sentence of the documents that names a
 // module or a license has stopped being true: the intro of section 3 and
 // SBOM.md say that the modules of notCompiled are in section 3, compiled into
@@ -1201,6 +1207,7 @@ type licText struct {
 	owner    string   // the component, or the module of a notice or skipped file
 	body     string   // as the generator reads it
 	labels   []string // the labels the documents show for it
+	skipped  bool     // a file scan skips, which the documents do not list
 	testdata bool     // a skipped file under testdata/
 }
 
@@ -1241,7 +1248,7 @@ func licTexts() (texts []*licText, none []*component) {
 		texts = append(texts, t)
 	}
 	for _, f := range skipped {
-		texts = append(texts, &licText{where: f.owner + " `" + f.path + "`", owner: f.owner, body: f.text, testdata: f.testdata})
+		texts = append(texts, &licText{where: f.owner + " `" + f.path + "`", owner: f.owner, body: f.text, skipped: true, testdata: f.testdata})
 	}
 	return texts, none
 }
@@ -1252,12 +1259,24 @@ func licTexts() (texts []*licText, none []*component) {
 // label cannot tell: spdxOf names the first license it recognizes, not every
 // license of a text. So every text the generator reads, and every license or
 // notice file of a module that it skips, has to be in reviewed, with the
-// licenses a person found in it, and those have to be in notCopyleft.
+// licenses a person found in it, and those have to be in notCopyleft. A
+// skipped file may instead be recorded as holding noLicense.
 func copyleftProse() string {
 	const fix = "change the sentences on copyleft licenses, in sectionIntro in main.go and generateSBOMmd in sbom.go, and this check, copyleftProse in main.go"
 	texts, none := licTexts()
 	if len(none) != 0 {
-		return fmt.Sprintf("%s has no license file, so the documents say \"none found\" for it and cannot say it is not copyleft: find its license, then %s", none[0].name, fix)
+		c := none[0]
+		var there []string
+		for _, f := range skipped {
+			if f.owner == c.name && !f.testdata {
+				there = append(there, "`"+f.path+"`")
+			}
+		}
+		if len(there) != 0 {
+			return fmt.Sprintf("%s has no license file scan reads, so the documents say \"none found\" for it, but it keeps %s, which licenseLike takes for license texts: if its license is there, teach scan in main.go to read it, so that the documents list it; if not, find its license, then %s", c.name, enumerate(there), fix)
+		}
+
+		return fmt.Sprintf("%s has no license file, so the documents say \"none found\" for it and cannot say it is not copyleft: find its license, then %s", c.name, fix)
 	}
 
 	// Every text nobody has read, at once.
@@ -1282,7 +1301,7 @@ func copyleftProse() string {
 		if len(missing) == 1 {
 			n = "1 license text is"
 		}
-		fmt.Fprintf(&b, "%s not in reviewed, in reviewed.go. Read each, and add its line with the licenses the text holds, named as notCopyleft names them:\n", n)
+		fmt.Fprintf(&b, "%s not in reviewed, in reviewed.go. Read each, and add its line with the licenses the text holds, named as notCopyleft names them, or {%q} for a file the documents do not list that holds none:\n", n, noLicense)
 		for _, sum := range missing {
 			fmt.Fprintf(&b, "\t%q: {}, // %s\n", sum, strings.Join(where[sum], ", "))
 		}
@@ -1292,8 +1311,18 @@ func copyleftProse() string {
 
 	for _, t := range texts {
 		got := reviewed[digest(t.body)]
-		if len(got) == 0 {
+		switch {
+		case len(got) == 0 && t.skipped:
+			return fmt.Sprintf("%s: its line in reviewed.go names no license: read the text, and name the licenses it holds, or record %q if it holds none", t.where, noLicense)
+		case len(got) == 0:
 			return fmt.Sprintf("%s: its line in reviewed.go names no license: read the text, and name the licenses it holds", t.where)
+		case slices.Contains(got, noLicense) && len(got) != 1:
+			return fmt.Sprintf("%s: its line in reviewed.go records %q together with licenses: record the licenses the text holds, or that it holds none", t.where, noLicense)
+		case slices.Contains(got, noLicense) && !t.skipped:
+			return fmt.Sprintf("%s: reviewed.go records %q for its text, but the documents list it as a license text: if it holds none, teach scan in main.go to leave it out; if it holds one, correct the line in reviewed.go", t.where, noLicense)
+		case slices.Contains(got, noLicense):
+			// A file the documents do not list, which holds no license.
+			continue
 		}
 
 		for _, l := range got {
@@ -1329,7 +1358,7 @@ func otherLicenses() string {
 
 		var l []string
 		for _, v := range reviewed[digest(f.text)] {
-			if !slices.Contains(notCopyleft, v) {
+			if !slices.Contains(notCopyleft, v) && v != noLicense {
 				l = append(l, v)
 			}
 		}
