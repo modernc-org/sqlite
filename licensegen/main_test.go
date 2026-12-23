@@ -614,11 +614,13 @@ func TestCopyleftProse(t *testing.T) {
 func TestUnscanned(t *testing.T) {
 	read := []string{"LICENSE", "COPYING.LIB", "NOTICE", "a/b/c/LICENSE.md"}
 	want := []string{
+		"COPYLEFT",
 		"COPYRIGHT",
 		"GO-LICENSE",
 		"LICENSES/GPL-3.0-or-later.txt",
 		"a/b/c/d/NOTICE",
 		"debian/copyright",
+		"docs/LEGAL.md",
 		"sub/licenses/MIT.txt",
 		"testdata/x/COPYING",
 		"vendor/example.com/m/LICENSE",

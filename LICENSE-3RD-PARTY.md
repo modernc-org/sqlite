@@ -96,8 +96,9 @@ which no build compiles and `go mod vendor` does not copy: there `modernc.org/li
 GPL-2.0, in `testdata/nsz.repo.hu/libc-test/src/math/crlibm/COPYING`. Copyleft licenses
 named in comments of the Go sources are in section 5. `modernc.org/ccgo` and
 `modernc.org/cc` are in this section because `modernc.org/libc` requires them; they are
-separately the transpilers that produced the Go code in `lib/` and `vec/`, but that
-happens in the sibling `libsqlite3` repository, not in any build of this one.
+separately the transpilers that produced the Go code in `lib/`, `vec/` and `vfs/`, but
+none of that happens in a build of this repository: `lib/` is transpiled in the sibling
+`libsqlite3` repository, `vec/` in `libsqlite_vec`, and `vfs/` by `vfs/Makefile`.
 
 | Component | Version | License | Reached via | Text |
 | --- | --- | --- | --- | --- |

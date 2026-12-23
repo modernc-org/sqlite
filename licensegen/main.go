@@ -80,7 +80,7 @@ var (
 
 	licNameRE    = regexp.MustCompile(`(?i)^(licen[cs]e|copying)`)
 	noticeNameRE = regexp.MustCompile(`(?i)^(licen[cs]e-3rd-party|notice|third[-_ ]?party)`)
-	anyLicNameRE = regexp.MustCompile(`(?i)(licen[cs]e|copying|copyright|notice|third[-_ ]?party)`)
+	anyLicNameRE = regexp.MustCompile(`(?i)(licen[cs]e|copying|copyleft|copyright|legal|notice|third[-_ ]?party)`)
 	licDirRE     = regexp.MustCompile(`(?i)^licen[cs]es$`)
 	headingRE    = regexp.MustCompile(`^#{1,6}\s`)
 	skipDirs     = map[string]bool{".git": true, "testdata": true, "vendor": true, "node_modules": true, "internal": false}
@@ -119,8 +119,10 @@ var sectionIntro = [numModSections]string{
 		"license of `" + mplModule + "`, appears here and only here. " + otherLicensesMark +
 		" Copyleft licenses named in comments of the Go sources are in section 5. " +
 		"`modernc.org/ccgo` and `modernc.org/cc` are in this section because `modernc.org/libc` " +
-		"requires them; they are separately the transpilers that produced the Go code in `lib/` and " +
-		"`vec/`, but that happens in the sibling `libsqlite3` repository, not in any build of this one.",
+		"requires them; they are separately the transpilers that produced the Go code in `lib/`, " +
+		"`vec/` and `vfs/`, but none of that happens in a build of this repository: `lib/` is " +
+		"transpiled in the sibling `libsqlite3` repository, `vec/` in `libsqlite_vec`, and `vfs/` by " +
+		"`vfs/Makefile`.",
 }
 
 // A licFile is one license or notice file found in the tree.
@@ -972,8 +974,10 @@ func unscanned(dir string, read ...[]string) (r []string) {
 // licenseLike reports whether a file of a module, by its slash-separated path
 // relative to the module root, may hold a license or notice text: every name
 // scan reads where it looks, any other name with license, licence, copying,
-// copyright, notice or third party in it, and every file of a directory named
-// LICENSES, where the REUSE layout keeps the texts. Go source is left out of
+// copyleft, copyright, legal, notice or third party in it, and every file of a
+// directory named LICENSES, where the REUSE layout keeps the texts. COPYLEFT
+// and LEGAL are there because go mod vendor copies files so named, as it does
+// LICENSE, COPYING, COPYRIGHT and NOTICE. Go source is left out of
 // the wider match: golang.org/x/tools has copyright/copyright.go, which is
 // code, not a license text.
 func licenseLike(rel string) bool {
