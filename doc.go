@@ -19,6 +19,13 @@
 // and re-consults Cache.Fetch on every SQLite request, so a bounded
 // and evicting purgeable cache works as the C contract intends.
 //
+// # Separate page caches
+//
+// By default, a large scan on one connection can evict pages cached by
+// another. To give each page cache its own LRU list, call
+// [SeparatePageCaches](true) before opening the first connection.
+// [SeparatePageCachesEnabled] reports the process-wide setting.
+//
 // # OFD locking (Linux)
 //
 // On Linux the library can take Open File Description (OFD) locks instead of

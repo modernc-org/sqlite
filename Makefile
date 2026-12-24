@@ -93,7 +93,11 @@ sbom:
 	./licgen
 	rm -f licgen
 
+# internal/coldstart tests what the test binary of the root package cannot, as
+# that one initializes SQLite before any test runs. It takes seconds, so it
+# goes first.
 test:
+	go test -v ./internal/coldstart
 	go test -v -timeout 24h
 
 # The whole suite through the pluggable page cache binding, with
