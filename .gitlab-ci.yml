@@ -57,15 +57,29 @@ generated-docs:
   script:
     - cd licensegen && go vet -tags none . && go test -tags none . && go build -tags none -o ../licgen .
     - cd "$CI_PROJECT_DIR"
+    # Status 3 is a stale document, which `make sbom` fixes. Any other failure
+    # stops licgen before it compares anything, as when a sentence of the
+    # documents no longer holds, and the message above it says what to change.
     - |
-      if ! ./licgen -check; then
+      status=0
+      ./licgen -check || status=$?
+      case $status in
+      0)
+        ;;
+      3)
         echo
         echo "The generated documents are stale. Run 'make sbom' and commit the result."
         echo "What differs:"
         ./licgen
         git --no-pager diff --stat
         exit 1
-      fi
+        ;;
+      *)
+        echo
+        echo "licgen stopped before comparing the documents; the message above says why."
+        exit 1
+        ;;
+      esac
   after_script:
     - rm -f "$CI_PROJECT_DIR/licgen"
 

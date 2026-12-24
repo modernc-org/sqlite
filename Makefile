@@ -82,8 +82,10 @@ editor:
 # Regenerate LICENSE-3RD-PARTY.md, LICENSE-3RD-PARTY-NOTICES.md, SBOM.md and
 # the two machine-readable SBOMs from the module graph, the vendored C and the
 # generated code. Run after any dependency bump or re-vendoring.
-# `./licgen -check` writes nothing and fails if any of the five committed files
-# is stale; that is the form for CI.
+# `./licgen -check` writes nothing and exits with status 3 if any of the five
+# committed files is stale; that is the form for CI. Every license text it
+# reads must be in licensegen/reviewed.go: a new or changed one stops it, with
+# the line to add once someone has read the text.
 licenses: sbom
 
 sbom:

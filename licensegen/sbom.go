@@ -674,11 +674,11 @@ func generateSBOMmd() string {
 	p("| %d | `excluded` | `OPTIONAL_DEPENDENCY_OF` | Present in `go list -m all`, compiled into nothing here. Reported because `go.sum` and module-graph scanners will surface them. |", graph)
 	p("| %d | `excluded` | `CONTAINS` | Third-party material committed to this repository and shipped in the module zip, compiled into nothing. |", len(repoComps))
 	p("")
-	p("%s", wrap("The distinction is not academic. The only copyleft-adjacent license of any component, "+
-		"MPL-2.0, sits in the third group: `github.com/hashicorp/golang-lru/v2`, reached through "+
-		"`modernc.org/libc`'s `go.mod` and in no import closure. A scanner that reads the module graph will "+
-		"flag it; these documents say plainly that nothing of it is compiled in. Copyleft licenses also "+
-		"appear in notices in comments of the Go sources, which section 5 of LICENSE-3RD-PARTY.md lists."))
+	p("%s", wrap("The distinction is not academic. MPL-2.0, a copyleft-adjacent license, sits in the third "+
+		"group: `"+mplModule+"`, reached through `modernc.org/libc`'s `go.mod` and in no import closure. "+
+		"A scanner that reads the module graph will flag it; these documents say plainly that nothing of it "+
+		"is compiled in. "+otherLicenses()+" Copyleft licenses also appear in notices in comments of the Go "+
+		"sources, which section 5 of LICENSE-3RD-PARTY.md lists."))
 	p("")
 	p("## Inventory")
 	p("")

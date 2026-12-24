@@ -90,11 +90,15 @@ Reachable in the module graph -- `go list -m all` reports them, and the Go modul
 will fetch them -- but no package of theirs is compiled into the library or into its
 tests. They are listed for completeness, because tools that read `go.sum` or an SBOM
 generated from the module graph will report them. Note in particular that MPL-2.0, the
-only copyleft-adjacent license of any component, appears here and only here; copyleft
-licenses named in comments of the Go sources are in section 5. `modernc.org/ccgo` and
+license of `github.com/hashicorp/golang-lru/v2`, appears here and only here. No license
+file of any other component is copyleft or copyleft-adjacent, except under `testdata/`,
+which no build compiles and `go mod vendor` does not copy: there `modernc.org/libc` has
+GPL-2.0, in `testdata/nsz.repo.hu/libc-test/src/math/crlibm/COPYING`. Copyleft licenses
+named in comments of the Go sources are in section 5. `modernc.org/ccgo` and
 `modernc.org/cc` are in this section because `modernc.org/libc` requires them; they are
-separately the transpilers that produced the Go code in `lib/` and `vec/`, but that
-happens in the sibling `libsqlite3` repository, not in any build of this one.
+separately the transpilers that produced the Go code in `lib/`, `vec/` and `vfs/`, but
+none of that happens in a build of this repository: `lib/` is transpiled in the sibling
+`libsqlite3` repository, `vec/` in `libsqlite_vec`, and `vfs/` by `vfs/Makefile`.
 
 | Component | Version | License | Reached via | Text |
 | --- | --- | --- | --- | --- |
