@@ -131,20 +131,50 @@ func runPageCacheContest(t *testing.T) (r pageCacheContest) {
 	return r
 }
 
-// TestSharedPageCacheGroup checks the default SeparatePageCaches documents,
-// one group for the page caches of all connections. It also shows that the
-// contest tells the two settings apart.
-func TestSharedPageCacheGroup(t *testing.T) {
+func inFreshProcessWithBuiltinCache(t *testing.T) bool {
+	t.Helper()
 	if pcacheState.registered != nil {
 		t.Skip("a registered page cache replaces the one the setting applies to")
 	}
-	if !inFreshProcess(t) {
+	return inFreshProcess(t)
+}
+
+func checkLateEnable(t *testing.T) {
+	t.Helper()
+	if prev, err := SeparatePageCaches(true); prev || err != ErrSeparatePageCachesTooLate {
+		t.Fatalf("SeparatePageCaches(true) after open: prev = %v, err = %v, want false, %v", prev, err, ErrSeparatePageCachesTooLate)
+	}
+	if SeparatePageCachesEnabled() {
+		t.Fatal("late call enabled separate page caches")
+	}
+}
+
+// TestSharedPageCacheGroup checks the default and that the first open fixes it.
+func TestSharedPageCacheGroup(t *testing.T) {
+	if !inFreshProcessWithBuiltinCache(t) {
 		return
 	}
 
 	r := runPageCacheContest(t)
 	if !r.shared() || r.released < 50 {
 		t.Fatalf("connections do not share one group of page caches: %+v", r)
+	}
+	checkLateEnable(t)
+}
+
+func TestSeparatePageCachesOff(t *testing.T) {
+	if !inFreshProcessWithBuiltinCache(t) {
+		return
+	}
+
+	if _, err := SeparatePageCaches(true); err != nil {
+		t.Fatal(err)
+	}
+	if prev, err := SeparatePageCaches(false); !prev || err != nil {
+		t.Fatalf("SeparatePageCaches(false): prev = %v, err = %v, want true, nil", prev, err)
+	}
+	if r := runPageCacheContest(t); !r.shared() || r.released < 50 {
+		t.Fatalf("SeparatePageCaches(false) did not restore the shared group: %+v", r)
 	}
 }
 
@@ -192,6 +222,30 @@ func TestSeparatePageCaches(t *testing.T) {
 
 	set(false, true, ErrSeparatePageCachesTooLate, true)
 	set(true, true, nil, true)
+}
+
+// With the gate held for reading, TryRLock fails once a writer is waiting.
+func waitForOpenGateWriter() {
+	for pcacheState.openGate.TryRLock() {
+		pcacheState.openGate.RUnlock()
+		runtime.Gosched()
+	}
+}
+
+func TestSeparatePageCachesOpenWhileWaiting(t *testing.T) {
+	if !inFreshProcess(t) {
+		return
+	}
+
+	// Pause withOpenGate between RLock and markConnectionOpened until
+	// SeparatePageCaches has passed its first check of opened.
+	pcacheState.openGate.RLock()
+	go func() {
+		waitForOpenGateWriter()
+		markConnectionOpened()
+		pcacheState.openGate.RUnlock()
+	}()
+	checkLateEnable(t)
 }
 
 // TestSeparatePageCachesRacesOpen makes the switch while connections are
@@ -286,12 +340,8 @@ func TestSeparatePageCachesFromCallback(t *testing.T) {
 			return
 		}
 
-		// Once a writer waits for the gate, it lets no further reader in.
 		go RegisterPageCache(&noopModulePtr{})
-		for pcacheState.openGate.TryRLock() {
-			pcacheState.openGate.RUnlock()
-			runtime.Gosched()
-		}
+		waitForOpenGateWriter()
 
 		at.Store("SeparatePageCachesEnabled()")
 		if !SeparatePageCachesEnabled() {
@@ -341,10 +391,7 @@ func TestSeparatePageCachesFromCallback(t *testing.T) {
 // about sqlite3_shutdown: it takes the switch back unnoticed, and
 // SetSeparateCache restores it.
 func TestSeparatePageCachesShutdown(t *testing.T) {
-	if pcacheState.registered != nil {
-		t.Skip("a registered page cache replaces the one the setting applies to")
-	}
-	if !inFreshProcess(t) {
+	if !inFreshProcessWithBuiltinCache(t) {
 		return
 	}
 
