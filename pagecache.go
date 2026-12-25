@@ -177,17 +177,19 @@ type Page interface {
 }
 
 // pcacheState holds the package-global state shared between
-// RegisterPageCache and the Open path.
+// RegisterPageCache, SeparatePageCaches and the Open path.
 //
 // Locking discipline:
 //
 //   - openGate.RLock is held for the body of withOpenGate (called from
 //     the Driver.Open path). Many opens may proceed concurrently; what
-//     is forbidden is registering a page cache while any open is in
-//     flight.
-//   - openGate.Lock is held for the body of RegisterPageCache.
-//     The write lock drains all in-flight opens and blocks all
-//     subsequent opens until Xsqlite3_config completes.
+//     is forbidden is registering a page cache, or switching between
+//     shared and separate page caches, while any open is in flight.
+//   - openGate.Lock is held for the body of RegisterPageCache, and by
+//     SeparatePageCaches unless opened is set. The write lock drains
+//     all in-flight opens and blocks all subsequent opens until
+//     Xsqlite3_config, or Xsqlite3_initialize and the switch,
+//     completes.
 //   - opened is set with an unconditional Store on every Open. The
 //     Store is intentional and cheap; using CompareAndSwap to only
 //     mutate on the first Open buys nothing because the read-side
@@ -206,6 +208,14 @@ type Page interface {
 //     exit; allocating via libc avoids tripping Go's checkptr when
 //     the transpiled C code reads the struct (the same reasoning that
 //     vtab.go:130-141 uses for sqlite3_module).
+//   - separate is the setting of SeparatePageCaches. It is written
+//     only under openGate.Lock and only while opened is not set, and
+//     opened is set only under openGate.RLock, so every write happens
+//     before the first store to opened. Whoever loads opened as true
+//     may therefore read separate without the gate; everyone else
+//     needs at least openGate.RLock. SeparatePageCaches and
+//     SeparatePageCachesEnabled depend on that, because callbacks may
+//     call them from inside an open, which holds the gate.
 var pcacheState struct {
 	openGate   sync.RWMutex
 	opened     atomic.Bool
@@ -213,6 +223,7 @@ var pcacheState struct {
 	configErr  error
 	registered PageCache
 	cMethods   uintptr
+	separate   bool
 }
 
 // markConnectionOpened is called from the Open path under
@@ -270,6 +281,10 @@ type pcacheMethods2 = sqlite3.Tsqlite3_pcache_methods2
 // SQLITE_CONFIG_PCACHE2 only before it is initialized. Go runs vec's
 // init before the init of any package importing it, so RegisterPageCache
 // fails with SQLITE_MISUSE (21) however early the program calls it.
+//
+// [SeparatePageCaches] initializes SQLite as well when it changes the
+// setting, and RegisterPageCache fails the same way after that. Called after
+// RegisterPageCache it succeeds and has no effect.
 func RegisterPageCache(m PageCache) error {
 	if m == nil {
 		return errors.New("sqlite: RegisterPageCache(nil)")
@@ -333,8 +348,13 @@ func RegisterPageCache(m PageCache) error {
 			libc.VaList(varArgs, methodsPtr))
 		if rc != sqlite3.SQLITE_OK {
 			libc.Xfree(tls, methodsPtr)
+			why := ""
+			if rc == sqlite3.SQLITE_MISUSE {
+				why = ": SQLite is already initialized, for example by importing " +
+					"modernc.org/sqlite/vec or by calling SeparatePageCaches"
+			}
 			pcacheState.configErr = fmt.Errorf(
-				"sqlite: Xsqlite3_config(SQLITE_CONFIG_PCACHE2) returned %d", rc)
+				"sqlite: Xsqlite3_config(SQLITE_CONFIG_PCACHE2) returned %d%s", rc, why)
 			return
 		}
 
