@@ -131,6 +131,8 @@ func runPageCacheContest(t *testing.T) (r pageCacheContest) {
 	return r
 }
 
+// inFreshProcessWithBuiltinCache is like inFreshProcess but skips the test
+// if a registered page cache replaces SQLite's own.
 func inFreshProcessWithBuiltinCache(t *testing.T) bool {
 	t.Helper()
 	if pcacheState.registered != nil {
@@ -139,6 +141,8 @@ func inFreshProcessWithBuiltinCache(t *testing.T) bool {
 	return inFreshProcess(t)
 }
 
+// checkLateEnable checks that a late attempt to enable separate page caches
+// returns ErrSeparatePageCachesTooLate and leaves the default in effect.
 func checkLateEnable(t *testing.T) {
 	t.Helper()
 	if prev, err := SeparatePageCaches(true); prev || err != ErrSeparatePageCachesTooLate {
@@ -162,6 +166,8 @@ func TestSharedPageCacheGroup(t *testing.T) {
 	checkLateEnable(t)
 }
 
+// TestSeparatePageCachesOff checks that turning separate page caches off
+// again restores SQLite's shared group, not just the setting reported by Go.
 func TestSeparatePageCachesOff(t *testing.T) {
 	if !inFreshProcessWithBuiltinCache(t) {
 		return
@@ -232,6 +238,8 @@ func waitForOpenGateWriter() {
 	}
 }
 
+// TestSeparatePageCachesOpenWhileWaiting checks that the switch is too late
+// if the first open sets the opened flag while the switch waits for the gate.
 func TestSeparatePageCachesOpenWhileWaiting(t *testing.T) {
 	if !inFreshProcess(t) {
 		return
