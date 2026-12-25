@@ -5,11 +5,13 @@
 package sqlite // import "modernc.org/sqlite"
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDSNPragmas(t *testing.T) {
@@ -68,6 +70,15 @@ func TestDSNPragmas(t *testing.T) {
 		verifyPragma(t, "_pragma=foreign_keys=on", "foreign_keys", "1")
 		verifyPragma(t, "_pragma=foreign_keys=on&_pragma=busy_timeout=5000", "foreign_keys", "1", "busy_timeout", "5000")
 		verifyPragma(t, "_pragma=foreign_keys%3Don&_pragma=busy_timeout%3D5000", "foreign_keys", "1", "busy_timeout", "5000")
+	})
+
+	t.Run("repeated busy_timeout", func(t *testing.T) {
+		// The first one wins however many other values there are. With 50
+		// values in all, the last one used to win.
+		for _, other := range []string{"", strings.Repeat("&_pragma=foreign_keys(ON)", 48)} {
+			verifyPragma(t, "_pragma=busy_timeout(5000)&_pragma=BUSY_TIMEOUT(20)"+other, "busy_timeout", "5000")
+			verifyPragma(t, "_pragma=busy_timeout(20)&_pragma=busy_timeout(5000)"+other, "busy_timeout", "20")
+		}
 	})
 
 	t.Run("Test _foreign_keys | _fk", func(t *testing.T) {
@@ -265,4 +276,49 @@ func TestDSNPragmas(t *testing.T) {
 		// A non-PRAGMA parameter rejected late must not apply the PRAGMAs either.
 		verifyPersistentUnchanged(t, "_journal_mode=wal&_txlock=bogus", "unknown _txlock")
 	})
+}
+
+// A _pragma busy_timeout applies before the other _pragma values, including
+// those that sort before it, so a value that needs a lock waits for it.
+func TestDSNPragmaBusyTimeoutFirst(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "busy-first.db")
+	holder, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+
+	ctx := context.Background()
+	conn, err := holder.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		conn.ExecContext(ctx, "ROLLBACK")
+	}()
+
+	// application_id writes the database header and journal_mode(WAL) needs
+	// an exclusive lock. application_id sorts before busy_timeout.
+	db, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)&_pragma=application_id(7)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	var id int
+	var mode string
+	if err := db.QueryRow("PRAGMA application_id").Scan(&id); err != nil {
+		t.Fatalf("open while the database was locked: %v", err)
+	}
+	if err := db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil {
+		t.Fatal(err)
+	}
+	if id != 7 || mode != "wal" {
+		t.Fatalf("got application_id %d and journal_mode %q, want 7 and wal", id, mode)
+	}
 }
