@@ -4,6 +4,8 @@
 
 package sqlite3
 
+import "modernc.org/libc"
+
 const (
 	SQLITE_STATIC    = uintptr(0)  // ((sqlite3_destructor_type)0)
 	SQLITE_TRANSIENT = ^uintptr(0) // ((sqlite3_destructor_type)-1)
@@ -29,4 +31,18 @@ func SetSeparateCache(on bool) {
 	if on {
 		_pcache1_g.FseparateCache = 1
 	}
+}
+
+// SetPcache1Mutex sets the mutex that guards the page memory counters of
+// [Xsqlite3_status], as pcache1Init does. pcache1Init does not run when
+// another page cache is configured with SQLITE_CONFIG_PCACHE2, but
+// sqlite3PageMalloc and sqlite3PageFree still go through pcache1Alloc and
+// pcache1Free, which update those counters. Without the mutex connections
+// running at the same time race on them.
+//
+// Call it from the xInit method of such a page cache only: SQLite runs that
+// after setting up its mutexes and before any page memory is allocated. The
+// mutex is 0 when core mutexes are off, as in pcache1Init.
+func SetPcache1Mutex(tls *libc.TLS) {
+	_pcache1_g.Fmutex = _sqlite3MutexAlloc(tls, SQLITE_MUTEX_STATIC_PMEM)
 }

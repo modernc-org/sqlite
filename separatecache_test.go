@@ -264,13 +264,7 @@ func TestSeparatePageCachesRacesOpen(t *testing.T) {
 		return
 	}
 
-	const switches = 8
-	opens := 8
-	if pcacheState.registered != nil {
-		// SQLite does not set up pcache1.mutex then, and opens running at the
-		// same time race on the status counter it guards.
-		opens = 1
-	}
+	const switches, opens = 8, 8
 	dir := t.TempDir()
 	start := make(chan struct{})
 	switchErrs, openErrs := make([]error, switches), make([]error, opens)

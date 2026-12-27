@@ -157,11 +157,14 @@ const pcacheNullStub uintptr = 0
 var pcacheStubSize = types.Size_t(unsafe.Sizeof(uintptr(0)) * 2)
 
 // pcacheTrampolineInit is wired to sqlite3_pcache_methods2.xInit. The
-// binding has no per-process state to set up at sqlite3_initialize
-// time; PageCache.Create is invoked per database, not per
-// initialize, and the package-global pcacheBindings registry is ready
-// from package init. Returns SQLITE_OK unconditionally.
+// binding has no state of its own to set up at sqlite3_initialize time;
+// PageCache.Create is invoked per database, not per initialize, and the
+// package-global pcacheBindings registry is ready from package init. It
+// sets pcache1.mutex, though, which SQLite sets in the xInit of its own
+// page cache, the one this binding replaces, and still relies on when it
+// counts the page memory it allocates. Returns SQLITE_OK unconditionally.
 func pcacheTrampolineInit(tls *libc.TLS, arg uintptr) int32 {
+	sqlite3.SetPcache1Mutex(tls)
 	return sqlite3.SQLITE_OK
 }
 
