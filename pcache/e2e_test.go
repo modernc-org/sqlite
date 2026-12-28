@@ -10,8 +10,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"modernc.org/libc"
 	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 	"modernc.org/sqlite/pcache"
 )
 
@@ -324,5 +327,54 @@ func statsDelta(before, after pcache.Stats) pcache.Stats {
 		Rekeys:       after.Rekeys - before.Rekeys,
 		Truncates:    after.Truncates - before.Truncates,
 		Caches:       after.Caches - before.Caches,
+	}
+}
+
+// TestPageMemoryMutex checks that SQLite counts the page memory it allocates
+// under a mutex when a page cache is registered. SQLite's own page cache sets
+// that mutex, SQLITE_MUTEX_STATIC_PMEM, when SQLite is initialized; with
+// another one in its place the binding has to. While the test holds the mutex
+// a connection cannot be opened, as opening one allocates a page.
+//
+// Without the mutex, connections running at the same time race on the counter,
+// which only the race detector reports. This test needs no race detector. On a
+// machine that takes more than a second to open a connection it cannot tell
+// the difference and passes either way.
+func TestPageMemoryMutex(t *testing.T) {
+	db := openTestDB(t) // initializes SQLite
+
+	tls := libc.NewTLS()
+	defer tls.Close()
+	mutex := sqlite3.Xsqlite3_mutex_alloc(tls, sqlite3.SQLITE_MUTEX_STATIC_PMEM)
+	if mutex == 0 {
+		t.Fatal("no SQLITE_MUTEX_STATIC_PMEM")
+	}
+
+	first, err := db.Conn(t.Context()) // the next one opens a connection
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+
+	sqlite3.Xsqlite3_mutex_enter(tls, mutex)
+	opened := make(chan error, 1)
+	go func() {
+		c, err := db.Conn(t.Context())
+		if err == nil {
+			err = c.Close()
+		}
+		opened <- err
+	}()
+
+	select {
+	case err := <-opened:
+		sqlite3.Xsqlite3_mutex_leave(tls, mutex)
+		t.Fatalf("a connection was opened without waiting for the mutex, err = %v", err)
+	case <-time.After(time.Second):
+	}
+
+	sqlite3.Xsqlite3_mutex_leave(tls, mutex)
+	if err := <-opened; err != nil {
+		t.Fatal(err)
 	}
 }
