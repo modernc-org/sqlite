@@ -13,7 +13,7 @@ import (
 	"math/bits"
 	"net/url"
 	"runtime"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -507,25 +507,24 @@ func applyQueryParams(c *conn, query string, defensive bool) error {
 		}
 	}
 
-	var a []string
+	// Apply 'busy_timeout' first, the rest in lexicographic order, case
+	// insensitive. See https://gitlab.com/cznic/sqlite/-/issues/198#note_2233423463
+	// for discussion. Repeated busy_timeout values run in reverse DSN order, so
+	// the first one wins, as it does for a repeated _busy_timeout key.
+	var timeouts, rest []string
 	for _, v := range q["_pragma"] {
-		a = append(a, v)
-	}
-	// Push 'busy_timeout' first, the rest in lexicographic order, case insenstive.
-	// See https://gitlab.com/cznic/sqlite/-/issues/198#note_2233423463 for
-	// discussion.
-	sort.Slice(a, func(i, j int) bool {
-		x, y := strings.TrimSpace(strings.ToLower(a[i])), strings.TrimSpace(strings.ToLower(a[j]))
-		if strings.HasPrefix(x, "busy_timeout") {
-			return true
-		}
-		if strings.HasPrefix(y, "busy_timeout") {
-			return false
+		if strings.HasPrefix(strings.TrimSpace(strings.ToLower(v)), "busy_timeout") {
+			timeouts = append(timeouts, v)
+			continue
 		}
 
-		return x < y
+		rest = append(rest, v)
+	}
+	slices.Reverse(timeouts)
+	slices.SortStableFunc(rest, func(a, b string) int {
+		return strings.Compare(strings.TrimSpace(strings.ToLower(a)), strings.TrimSpace(strings.ToLower(b)))
 	})
-	for _, v := range a {
+	for _, v := range append(timeouts, rest...) {
 		cmd := "pragma " + v
 		_, err := c.exec(context.Background(), cmd, nil)
 		if err != nil {

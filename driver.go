@@ -111,7 +111,10 @@ func defaultDriver() *Driver { return d }
 //
 // _pragma: Each value is run with the PRAGMA keyword prepended, as SQL text; see
 // below for why that is not limited to one PRAGMA statement. May be specified
-// more than once, '&'-separated. For more
+// more than once, '&'-separated. The values that start with busy_timeout run
+// first, so that later PRAGMAs wait for locks, and if there are several, the
+// first one in the DSN wins. The other values then run in lexicographic order,
+// case insensitive, independent of their order in the DSN. For more
 // information on supported PRAGMAs see: https://www.sqlite.org/pragma.html
 //
 // The following shorthand keys set common PRAGMAs for easier DSN compatibility
