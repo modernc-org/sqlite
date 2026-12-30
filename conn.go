@@ -1420,7 +1420,7 @@ func (c *conn) query(ctx context.Context, query string, args []driver.NamedValue
 
 	// Fix for TestIssue118 / One-Shot Query Crash:
 	// If the statement was cached (optimized path in newStmt), s.pstmt is valid.
-	// s.query() sets r.reuseStmt = true by default for cached statements.
+	// s.query() sets r.reuseStmt = s by default for cached statements.
 	//
 	// However, since this is a transient statement created just for this query (db.Query),
 	// s.Close() will be called immediately below. We must transfer ownership of the
@@ -1430,7 +1430,7 @@ func (c *conn) query(ctx context.Context, query string, args []driver.NamedValue
 		s.pstmt = 0
 
 		// Instruct rows to finalize the statement when done, rather than resetting it.
-		r.(*rows).reuseStmt = false
+		r.(*rows).reuseStmt = nil
 	}
 
 	// s.Close() now only frees the C-string allocation (psql), skipping the pstmt finalize

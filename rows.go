@@ -53,7 +53,7 @@ type rows struct {
 
 	doStep    bool
 	empty     bool
-	reuseStmt bool // If true, Close() resets instead of finalizing
+	reuseStmt *stmt // If not nil, Close() resets its pstmt instead of finalizing
 }
 
 func newRows(ctx context.Context, c *conn, pstmt uintptr, allocs *[]cBinding, empty bool) (r *rows, err error) {
@@ -107,8 +107,9 @@ func (r *rows) Close() (err error) {
 	}
 
 	return r.c.withWaitCtx(r.ctx, func() error {
-		if r.reuseStmt {
+		if r.reuseStmt != nil {
 			// Reset the statement for reuse instead of finalizing it
+			r.reuseStmt.rowsOpen = false
 			if e := r.c.reset(pstmt); e != nil {
 				return e
 			}

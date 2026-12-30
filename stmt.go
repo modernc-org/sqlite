@@ -24,6 +24,11 @@ type stmt struct {
 	// bindBuf is reused by exec for the bindings of s.pstmt it must free
 	// after each step.
 	bindBuf []cBinding
+
+	// rowsOpen is set while rows returned by query are using s.pstmt. A run
+	// of the statement in the meantime gets a SQLite statement of its own:
+	// binding or stepping s.pstmt would disturb those rows.
+	rowsOpen bool
 }
 
 // isDone reports whether the watcher of a call's context saw it end.
@@ -125,6 +130,10 @@ func toNamedValues(vals []driver.Value) (r []driver.NamedValue) {
 func (s *stmt) exec(ctx context.Context, args []driver.NamedValue) (r driver.Result, err error) {
 	if s.c.closed() {
 		return nil, driver.ErrBadConn
+	}
+
+	if s.rowsOpen {
+		return s.c.exec(ctx, s.sql, args)
 	}
 
 	var pstmt uintptr
@@ -329,6 +338,10 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 		return nil, driver.ErrBadConn
 	}
 
+	if s.rowsOpen {
+		return s.c.query(ctx, s.sql, args)
+	}
+
 	var pstmt uintptr
 	var done *int32 // Non-nil only when ctx can end.
 	var unrun bool  // A script stopped by ctx with a statement left to run.
@@ -399,13 +412,14 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 		// Handle Result
 		switch rc & 0xff {
 		case sqlite3.SQLITE_ROW:
-			// Pass reuseStmt=true
+			// Pass reuseStmt=s
 			if r, err = newRows(ctx, s.c, s.pstmt, &allocs, false); err != nil {
 				s.c.reset(s.pstmt)
 				s.c.clearBindings(s.pstmt, allocs)
 				return nil, err
 			}
-			r.(*rows).reuseStmt = true
+			r.(*rows).reuseStmt = s
+			s.rowsOpen = true
 			return r, nil
 
 		case sqlite3.SQLITE_DONE:
@@ -415,14 +429,15 @@ func (s *stmt) query(ctx context.Context, args []driver.NamedValue) (r driver.Ro
 			// However, standard newRows behavior expects a valid stmt to get columns.
 			// Let's rely on newRows to read columns, then it returns.
 
-			// Actually, if we pass reuseStmt=true to an empty set,
+			// Actually, if we pass reuseStmt=s to an empty set,
 			// rows.Close() will eventually reset it.
 			if r, err = newRows(ctx, s.c, s.pstmt, &allocs, true); err != nil {
 				s.c.reset(s.pstmt)
 				s.c.clearBindings(s.pstmt, allocs)
 				return nil, err
 			}
-			r.(*rows).reuseStmt = true
+			r.(*rows).reuseStmt = s
+			s.rowsOpen = true
 			return r, nil
 
 		default:
