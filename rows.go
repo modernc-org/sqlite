@@ -12,7 +12,10 @@ import (
 	"math"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
+	"unsafe"
 
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -48,12 +51,79 @@ type rows struct {
 	// commits it, and so does finalizing or resetting such a statement
 	// before it has finished; in rollback-journal mode the commit waits,
 	// under busy_timeout, for the lock a reader on another connection
-	// holds. The wait ends once ctx is done, see conn.withWaitCtx.
+	// holds. The wait ends once ctx is done, see conn.withWaitCtx. A step
+	// of a read-only statement ends then too, see step.
 	ctx context.Context
+
+	// watch watches ctx for the steps of a read-only statement from the
+	// first step Next takes; writes is set instead for a statement that
+	// writes, whose steps are not interrupted, see step.
+	watch  *stepWatch
+	writes bool
 
 	doStep    bool
 	empty     bool
 	reuseStmt *stmt // If not nil, Close() resets its pstmt instead of finalizing
+}
+
+// stepWatch interrupts the connection when the context of a query ends while
+// one of the steps Next takes for the query's rows runs. One goroutine serves
+// all the steps of the rows, so a step costs two uncontended locks, not a
+// goroutine of its own. Between the steps it interrupts nothing: another
+// statement of the connection may be running then.
+type stepWatch struct {
+	mu       sync.Mutex
+	stepping bool // A step of the rows' statement is running.
+	done     bool // The context is done.
+	stop     chan struct{}
+}
+
+func newStepWatch(ctx context.Context, c *conn) *stepWatch {
+	w := &stepWatch{stop: make(chan struct{})}
+	select {
+	case <-ctx.Done():
+		w.done = true
+		return w
+	default:
+	}
+
+	go func() {
+		select {
+		case <-ctx.Done():
+			w.mu.Lock()
+			w.done = true
+			if w.stepping {
+				c.interrupt(c.db)
+			}
+			w.mu.Unlock()
+		case <-w.stop:
+		}
+	}()
+	return w
+}
+
+// begin starts a step and reports whether it may run, which it may not once
+// the context is done.
+func (w *stepWatch) begin() bool {
+	w.mu.Lock()
+	ok := !w.done
+	w.stepping = ok
+	w.mu.Unlock()
+	return ok
+}
+
+// end ends a step. An interrupt that came too late to stop it stays set while
+// a statement of the connection is active, and would fail the next step of
+// any of them, so end clears it then, as interruptOnDone does.
+func (w *stepWatch) end(c *conn) {
+	w.mu.Lock()
+	w.stepping = false
+	if w.done {
+		if db := (*sqlite3.Tsqlite3)(unsafe.Pointer(c.db)); db.FnVdbeActive != 0 {
+			atomic.StoreInt32(&db.Fu1.FisInterrupted, 0)
+		}
+	}
+	w.mu.Unlock()
 }
 
 func newRows(ctx context.Context, c *conn, pstmt uintptr, allocs *[]cBinding, empty bool) (r *rows, err error) {
@@ -97,6 +167,10 @@ func (r *rows) Close() (err error) {
 	allocs := r.allocs
 	r.allocs = nil
 	r.c.freeAllocs(allocs)
+	if r.watch != nil {
+		close(r.watch.stop)
+		r.watch = nil
+	}
 
 	// A second Close does nothing, and neither does one after the
 	// connection was closed, which finalized the statement already.
@@ -134,7 +208,8 @@ func (r *rows) Columns() (c []string) {
 //
 // A wait for a lock, see the ctx field, ends once the query's context is done,
 // with the context's error; the write is then rolled back, as it is when
-// busy_timeout runs out.
+// busy_timeout runs out. For a read-only statement, finding the next row
+// ends then too, with the context's error, see rows.step.
 func (r *rows) Next(dest []driver.Value) (err error) {
 	if err = r.NextRow(); err != nil {
 		return err
@@ -182,16 +257,37 @@ func (r *rows) NextRow() (err error) {
 }
 
 // step is conn.step for the rows' statement, with the lock wait ending once
-// the query's context is done.
+// the query's context is done. A step of a read-only statement then ends as
+// well, with the context's error, see stepWatch. A step of a statement that
+// writes runs on: SQLite rolls back the explicit transaction of an
+// interrupted write, and the first step, which the query took, made all the
+// changes of a write with a RETURNING clause, so its later steps only hand
+// out rows.
 func (r *rows) step() (rc int, err error) {
 	if r.ctx == nil || r.ctx.Done() == nil {
 		return r.c.step(r.pstmt)
+	}
+
+	w := r.watch
+	if w == nil && !r.writes {
+		if sqlite3.Xsqlite3_stmt_readonly(r.c.tls, r.pstmt) == 0 {
+			r.writes = true
+		} else {
+			w = newStepWatch(r.ctx, r.c)
+			r.watch = w
+		}
+	}
+	if w != nil && !w.begin() {
+		return 0, r.ctx.Err()
 	}
 
 	err = r.c.withWaitCtx(r.ctx, func() (err error) {
 		rc, err = r.c.step(r.pstmt)
 		return err
 	})
+	if w != nil {
+		w.end(r.c)
+	}
 	return rc, err
 }
 

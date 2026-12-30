@@ -4650,7 +4650,9 @@ func TestLateCancelReportsOutcome(t *testing.T) {
 		{"query script, last statement, newline after", true, "INSERT INTO t (x) VALUES (1); INSERT INTO t (x) VALUES (2) RETURNING cancel_now();\n", false, 2},
 		{"script, first statement", false, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
 		{"query script, first statement", true, `INSERT INTO t (x) VALUES (cancel_now()); INSERT INTO t (x) VALUES (1)`, true, 1},
-		{"query script ending in a read", true, `INSERT INTO t (x) VALUES (1); SELECT cancel_now(), x FROM t`, false, 1},
+		// The INSERT stands, and the read's rows end at their next step,
+		// since their context is done (GitHub issue #27).
+		{"query script ending in a read", true, `INSERT INTO t (x) VALUES (1); SELECT cancel_now(), x FROM t`, true, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rows, err := run("", func(ctx context.Context, dc any) error {
