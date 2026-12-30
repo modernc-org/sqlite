@@ -166,7 +166,12 @@ func defaultDriver() *Driver { return d }
 // rebound in SQL. It does not rewrite existing strings containing a monotonic
 // reading; applications must normalize those values separately if needed.
 // If this parameter is not specified, then the default String() format will be
-// used, including any monotonic clock reading.
+// used, including any monotonic clock reading. A time written in the default
+// format or with "string_no_monotonic" is read back as a string, not a
+// time.Time, when time.Parse does not accept its zone name: for a zone without
+// a name, such as one from parsing RFC 3339 text, String prints the offset in
+// its place ("+0200 +0200"), and time.FixedZone accepts names such as "UTC-8".
+// "sqlite" writes only the offset, which reads back for any zone.
 //
 // _time_integer_format: The name of a integer format to use when writing time values.
 // By default, the time is stored as string and the format can be set with _time_format
